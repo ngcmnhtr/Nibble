@@ -16,11 +16,12 @@ namespace Nibble
     /// </summary>
     public partial class MainWindow : Window
     {
-        private const int CurrentUserId = 1; // Step 4: use whoever signed in.
+        private readonly int currentUserId;
         private readonly SubscriptionStore store = new();
 
-        public MainWindow()
+        public MainWindow(int userId)
         {
+            currentUserId = userId;
             InitializeComponent();
             LoadSubscriptions();
         }
@@ -28,7 +29,7 @@ namespace Nibble
         private void LoadSubscriptions()
         {
             var today = DateOnly.FromDateTime(DateTime.Today);
-            var subscriptions = store.GetSubscriptions(CurrentUserId)
+            var subscriptions = store.GetSubscriptions(currentUserId)
                 .OrderBy(s => s.GetNextCharge(today))
                 .ThenBy(s => s.Name)
                 .ToList();
@@ -45,7 +46,7 @@ namespace Nibble
             var form = new SubscriptionWindow(store.GetCategories()) { Owner = this };
             if (form.ShowDialog() != true) return;
 
-            store.AddSubscription(form.Subscription, CurrentUserId);
+            store.AddSubscription(form.Subscription, currentUserId);
             LoadSubscriptions();
         }
 
@@ -56,7 +57,7 @@ namespace Nibble
             var form = new SubscriptionWindow(store.GetCategories(), selected) { Owner = this };
             if (form.ShowDialog() != true) return;
 
-            if (!store.UpdateSubscription(form.Subscription, CurrentUserId))
+            if (!store.UpdateSubscription(form.Subscription, currentUserId))
                 MessageBox.Show(this, "That subscription couldn't be changed.", "Nibble");
             LoadSubscriptions();
         }
@@ -70,7 +71,7 @@ namespace Nibble
                 "Nibble", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
             if (answer != MessageBoxResult.Yes) return;
 
-            if (!store.CancelSubscription(selected.SubscriptionId, CurrentUserId))
+            if (!store.CancelSubscription(selected.SubscriptionId, currentUserId))
                 MessageBox.Show(this, "That subscription couldn't be cancelled.", "Nibble");
             LoadSubscriptions();
         }

@@ -127,4 +127,82 @@ public class SubscriptionStore
         command.Parameters.AddWithValue("@FirstChargeDate", subscription.FirstChargeDate);
         command.Parameters.AddWithValue("@WarnDays", subscription.WarnDays);
     }
+
+    // Returns the new user's ID, or null if the username is taken.
+    public int? AddUser(string username, byte[] passwordHash, byte[] passwordSalt)
+    {
+        using var connection = new SqlConnection(ConnectionString);
+        connection.Open();
+
+        using var command = new SqlCommand(
+            @"INSERT INTO Users (Username, PasswordHash, PasswordSalt)
+          OUTPUT INSERTED.UserId
+          VALUES (@Username, @PasswordHash, @PasswordSalt);", connection);
+        command.Parameters.AddWithValue("@Username", username);
+        command.Parameters.AddWithValue("@PasswordHash", passwordHash);
+        command.Parameters.AddWithValue("@PasswordSalt", passwordSalt);
+
+        try
+        {
+            return (int)command.ExecuteScalar();
+        }
+        catch (SqlException ex) when (ex.Number is 2601 or 2627) // Breaks the unique rule on Username.
+        {
+            return null;
+        }
+    }
+
+    // Returns null if there's no such user.
+    public UserLogin? GetLogin(string username)
+    {
+        using var connection = new SqlConnection(ConnectionString);
+        connection.Open();
+
+        using var command = new SqlCommand(
+            @"SELECT UserId, PasswordHash, PasswordSalt,
+                 CASE WHEN LockedUntil > SYSUTCDATETIME() THEN 1 ELSE 0 END
+          FROM Users
+          WHERE Username = @Username;", connection);
+        command.Parameters.AddWithValue("@Username", username);
+
+        using var reader = command.ExecuteReader();
+        if (!reader.Read()) return null;
+
+        return new UserLogin
+        {
+            UserId = reader.GetInt32(0),
+            PasswordHash = reader.IsDBNull(1) ? null : reader.GetFieldValue<byte[]>(1),
+            PasswordSalt = reader.IsDBNull(2) ? null : reader.GetFieldValue<byte[]>(2),
+            IsLocked = reader.GetInt32(3) == 1
+        };
+    }
+
+    // The 5th wrong password locks the account for 15 minutes and starts the count again.
+    public void RecordFailedLogin(int userId)
+    {
+        using var connection = new SqlConnection(ConnectionString);
+        connection.Open();
+
+        using var command = new SqlCommand(
+            @"UPDATE Users
+          SET FailedLogins = CASE WHEN FailedLogins >= 4 THEN 0 ELSE FailedLogins + 1 END,
+              LockedUntil = CASE WHEN FailedLogins >= 4
+                                 THEN DATEADD(MINUTE, 15, SYSUTCDATETIME()) ELSE LockedUntil END
+          WHERE UserId = @UserId;", connection);
+        command.Parameters.AddWithValue("@UserId", userId);
+
+        command.ExecuteNonQuery();
+    }
+
+    public void ResetFailedLogins(int userId)
+    {
+        using var connection = new SqlConnection(ConnectionString);
+        connection.Open();
+
+        using var command = new SqlCommand(
+            "UPDATE Users SET FailedLogins = 0, LockedUntil = NULL WHERE UserId = @UserId;", connection);
+        command.Parameters.AddWithValue("@UserId", userId);
+
+        command.ExecuteNonQuery();
+    }
 }

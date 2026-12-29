@@ -1,0 +1,27 @@
+﻿<Window x:Class="Nibble.SignInWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Nibble: sign in" Width="360" SizeToContent="Height"
+        ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen">
+    <StackPanel Margin="16">
+        <Label Content="_Username" Target="{Binding ElementName=UsernameBox}" Padding="0,0,0,4" />
+        <TextBox x:Name="UsernameBox" MaxLength="50" Padding="4" Margin="0,0,0,12" />
+
+        <Label Content="_Password" Target="{Binding ElementName=PasswordInput}" Padding="0,0,0,4" />
+        <PasswordBox x:Name="PasswordInput" Padding="4" Margin="0,0,0,12" />
+
+        <StackPanel x:Name="RepeatPanel" Visibility="Collapsed">
+            <Label Content="_Repeat password" Target="{Binding ElementName=RepeatInput}" Padding="0,0,0,4" />
+            <PasswordBox x:Name="RepeatInput" Padding="4" Margin="0,0,0,12" />
+        </StackPanel>
+
+        <TextBlock x:Name="ErrorText" Foreground="Firebrick" TextWrapping="Wrap" Margin="0,0,0,12" />
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button x:Name="SwitchButton" Content="New here?" Click="SwitchButton_Click"
+                    Padding="12,6" Margin="0,0,8,0" />
+            <Button x:Name="SubmitButton" Content="Sign in" IsDefault="True" Click="SubmitButton_Click"
+                    Padding="12,6" />
+        </StackPanel>
+    </StackPanel>
+</Window>
