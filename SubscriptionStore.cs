@@ -4,9 +4,23 @@ namespace Nibble;
 
 public class SubscriptionStore
 {
-    // The last two settings report a lost database quickly, and let "Try again" reconnect straight away.
-    private const string ConnectionString =
-        @"Server=VIVIAN\SQLEXPRESS;Database=Nibble;Integrated Security=true;Encrypt=true;TrustServerCertificate=true;PoolBlockingPeriod=NeverBlock;ConnectRetryInterval=1;";
+    // Set the NIBBLE_SERVER environment variable to use a different SQL Server.
+    public static readonly string ServerName =
+        Environment.GetEnvironmentVariable("NIBBLE_SERVER") is { Length: > 0 } name ? name : @".\SQLEXPRESS";
+
+    private static readonly string ConnectionString = new SqlConnectionStringBuilder
+    {
+        DataSource = ServerName,
+        InitialCatalog = "Nibble",
+        IntegratedSecurity = true,
+        Encrypt = true,
+        TrustServerCertificate = true,
+
+        // These report a missing database quickly, and let "Try again" reconnect straight away.
+        ConnectTimeout = 5,
+        ConnectRetryInterval = 1,
+        PoolBlockingPeriod = PoolBlockingPeriod.NeverBlock
+    }.ConnectionString;
 
     public List<Subscription> GetSubscriptions(int userId)
     {

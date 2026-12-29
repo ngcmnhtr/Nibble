@@ -1,6 +1,6 @@
 -- Builds the Nibble database. Open this file in SQL Server Management Studio and press Execute.
 -- It is safe to run again: it adds what is missing and keeps the data that is already there.
--- Nibble looks for the server named in ConnectionString, in SubscriptionStore.cs. Put your own server's name there.
+-- Nibble connects to .\SQLEXPRESS. If your server has another name, set the NIBBLE_SERVER environment variable to it.
 
 IF DB_ID('Nibble') IS NULL
     CREATE DATABASE Nibble;
