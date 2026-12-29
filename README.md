@@ -65,15 +65,41 @@ Passwords are never stored, only a salted hash of each one. The rest of the file
 - **"Couldn't sign in"**: after 5 wrong passwords, an account is locked for 15 minutes.
 - **"Can't get new rates"**: you're offline or the rate service is down. Nibble uses the last rates it got and tries again by itself.
 
+## How it's built
+
+Nibble is written in C# with WPF on .NET 10. It keeps its data in SQLite and is tested with xUnit.
+
+| Folder | What's in it |
+|---|---|
+| `Windows` | The main, sign-in and add/edit windows |
+| `Controls` | The command menu, the undo message, and shared styles and animations |
+| `Models` | Charge dates, weekly plans, currencies and rounding |
+| `Data` | All the SQL, sign-in and exchange rates |
+| `Nibble.Tests` | The tests |
+
+Some decisions behind it:
+
+- **SQLite instead of SQL Server.** The first version needed a database server installed. A personal list on one PC doesn't, so the data moved into one file and the app became one download.
+- **Changes show before they're saved.** Each change is drawn on top of the last saved list and saved in the background. If saving fails, it drops out again and Nibble offers to retry. Every new subscription carries a key, so a retry can't add it twice.
+- **Rounded totals still add up.** Prices are stored as whole hundredths. The weekly totals are rounded together, so they always match the total above them.
+- **Dates count from the first charge.** A subscription that starts on January 31 is charged on February 28, then on March 31 again.
+- **Sign-in is careful.** Passwords are hashed with PBKDF2 and their own salt, five wrong tries lock an account for 15 minutes, and every subscription query checks who owns it.
+
+The tests cover dates, money, sign-in and saving. One saves 200 subscriptions while other threads keep reading, because saves sometimes failed that way while SQLite was being added.
+
 ## Building it yourself
 
-You only need the [.NET 10 SDK](https://dotnet.microsoft.com/download) or a newer one. In the project folder, run:
+You only need the [.NET 10 SDK](https://dotnet.microsoft.com/download) on Windows. In the project folder, run the tests with:
 
 ```powershell
-dotnet publish -p:PublishProfile=Nibble
+dotnet test
 ```
 
-This makes `dist\Nibble.exe`.
+To make `dist\Nibble.exe`:
+
+```powershell
+dotnet publish Nibble.csproj -p:PublishProfile=Nibble
+```
 
 ## Good to know
 
