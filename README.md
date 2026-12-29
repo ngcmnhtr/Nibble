@@ -105,3 +105,7 @@ dotnet publish Nibble.csproj -p:PublishProfile=Nibble
 
 - Exchange rates come from [Frankfurter](https://frankfurter.dev). Nibble always asks for the same list, so nothing about you is sent.
 - Converted totals are estimates. Your bank or PayPal uses its own rates.
+
+## Licence
+
+Nibble is free to use, change and share under the [MIT licence](LICENSE).
