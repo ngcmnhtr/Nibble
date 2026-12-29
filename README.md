@@ -7,6 +7,8 @@ See every charge before it lands. Nibble is a Windows app that lists your subscr
 
 It's one file, `Nibble.exe`. There's nothing else to install.
 
+![Nibble's main window: a typical month's total at the top, then each charge listed week by week](Screenshots/weeks.png)
+
 ## What it does
 
 - Shows the next five weeks of charges, with a total for each week
@@ -17,10 +19,23 @@ It's one file, `Nibble.exe`. There's nothing else to install.
 
 Nibble doesn't connect to your bank or PayPal. Marking a subscription as cancelled doesn't cancel it with the company.
 
+## A closer look
+
+**See only what PayPal takes.** Pick a way of paying, and the weeks and their totals follow.
+
+![The list showing only the charges paid with PayPal](Screenshots/paypal.png)
+
+**Add or change a subscription.** Each one keeps its own currency, how it's paid, and how early to warn you.
+
+<img src="Screenshots/edit.png" alt="The form for changing a subscription" width="424">
+
+The subscriptions in these pictures are made up.
+
 ## Using it
 
-1. Put `Nibble.exe` anywhere you like and double-click it. It needs 64-bit Windows 10 or 11.
-2. Choose **New here?** to create an account. Passwords need at least 8 characters.
+1. Download `Nibble.exe` from the [latest release](https://github.com/ngcmnhtr/Nibble/releases/latest).
+2. Put it anywhere you like and double-click it. It needs 64-bit Windows 10 or 11.
+3. Choose **New here?** to create an account. Passwords need at least 8 characters.
 
 Windows may say it doesn't recognise the app, because it isn't signed. If you trust where you got it, choose **More info**, then **Run anyway**.
 
@@ -30,7 +45,7 @@ Everything is in one folder on your PC. To open it, press **Win+R** and enter `%
 
 - **To back up**, close Nibble and copy `Nibble.db` somewhere safe.
 - **To move to another PC**, copy `Nibble.db` into the same folder there.
-- **To update Nibble**, replace `Nibble.exe`. Your data stays.
+- **To update Nibble**, replace `Nibble.exe` with the one from the latest release. Your data stays.
 
 Passwords are never stored, only a salted hash of each one. The rest of the file isn't encrypted, so anyone who can open your Windows account can read it.
 
