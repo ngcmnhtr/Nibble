@@ -14,7 +14,6 @@ public class Subscription
     public int PriceCents { get; set; }
     public string Currency { get; set; } = Nibble.Currency.Default;
     public string PriceText => Money.Format(PriceCents, Currency);
-    public decimal? MainCurrencyCents { get; set; } // For sorting prices in different currencies.
     public string? PaidWith { get; set; } // Empty until someone picks one.
     public string PaidWithText => PaidWith ?? PaymentMethod.NotSet;
     public int CycleMonths { get; set; }
@@ -22,7 +21,6 @@ public class Subscription
     public long YearlyCents => PriceCents * 12L / CycleMonths;
     public decimal MonthlyCents => PriceCents / (decimal)CycleMonths;
     public DateOnly FirstChargeDate { get; set; }
-    public DateOnly NextCharge => GetNextCharge(DateOnly.FromDateTime(DateTime.Today));
     public int WarnDays { get; set; }
     public DateOnly? CancelledOn { get; set; }
 
@@ -37,6 +35,13 @@ public class Subscription
         // Always count from the first date, so January 31 gives February 28, then March 31.
         var charge = FirstChargeDate.AddMonths(cycles * CycleMonths);
         return charge >= today ? charge : FirstChargeDate.AddMonths((cycles + 1) * CycleMonths);
+    }
+
+    // Every charge from one day to another, both included.
+    public IEnumerable<DateOnly> GetCharges(DateOnly from, DateOnly to)
+    {
+        for (var date = GetNextCharge(from); date <= to; date = GetNextCharge(date.AddDays(1)))
+            yield return date;
     }
 
     // The warning to show, or null if the next charge is further away than WarnDays.

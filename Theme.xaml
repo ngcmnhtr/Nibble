@@ -36,10 +36,17 @@
         <Setter Property="FontSize" Value="28" />
     </Style>
 
+    <!-- Totals of money leaving. Nothing else this small uses the display font -->
+    <Style x:Key="LeavingAmount" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
+        <Setter Property="FontSize" Value="20" />
+        <Setter Property="Typography.NumeralStyle" Value="Lining" />
+    </Style>
+
     <Style x:Key="FieldLabel" TargetType="Label">
         <Setter Property="Foreground" Value="{StaticResource Muted}" />
-        <Setter Property="FontSize" Value="13" />
-        <Setter Property="Padding" Value="0,0,0,6" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Padding" Value="0,0,0,4" />
     </Style>
 
     <Style x:Key="ErrorMessage" TargetType="TextBlock">
@@ -58,20 +65,24 @@
         <Setter Property="Background" Value="{StaticResource Surface}" />
         <Setter Property="Foreground" Value="{StaticResource Ink}" />
         <Setter Property="BorderBrush" Value="{StaticResource Line}" />
-        <Setter Property="Padding" Value="18,9" />
+        <Setter Property="Padding" Value="16,0" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <local:SmoothBorder x:Name="Ring" BorderThickness="2" BorderBrush="Transparent" CornerRadius="8">
+                    <local:SmoothBorder x:Name="Ring" BorderThickness="2" BorderBrush="Transparent" CornerRadius="8"
+                                        RenderTransformOrigin="0.5,0.5">
                         <local:SmoothBorder Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="1" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                                BorderThickness="1" CornerRadius="6" Padding="{TemplateBinding Padding}" MinHeight="40">
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
                                 <ContentPresenter RecognizesAccessKey="True" />
                                 <!-- A button's Tag holds its keyboard shortcut -->
-                                <TextBlock x:Name="Hint" Text="{TemplateBinding Tag}" FontSize="12" Opacity="0.75"
-                                           VerticalAlignment="Center" Margin="10,1,0,0" />
+                                <Grid x:Name="Hint" VerticalAlignment="Center" Margin="8,0,0,0">
+                                    <local:SmoothBorder BorderBrush="{TemplateBinding Foreground}" BorderThickness="1"
+                                                        CornerRadius="4" Opacity="0.3" />
+                                    <TextBlock Text="{TemplateBinding Tag}" FontSize="12" Opacity="0.8" Margin="4,1,4,2" />
+                                </Grid>
                             </StackPanel>
                         </local:SmoothBorder>
                     </local:SmoothBorder>
@@ -84,6 +95,13 @@
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="Ring" Property="Opacity" Value="0.45" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Ring" Property="RenderTransform">
+                                <Setter.Value>
+                                    <ScaleTransform ScaleX="0.98" ScaleY="0.98" />
+                                </Setter.Value>
+                            </Setter>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -107,12 +125,35 @@
         </Style.Triggers>
     </Style>
 
+    <!-- Buttons on the green band -->
+    <Style x:Key="BandButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="{StaticResource OnDeepMuted}" />
+        <Setter Property="Foreground" Value="{StaticResource OnDeep}" />
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="{StaticResource DeepHover}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style x:Key="BandPrimaryButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+        <Setter Property="Background" Value="{StaticResource OnDeep}" />
+        <Setter Property="BorderBrush" Value="{StaticResource OnDeep}" />
+        <Setter Property="Foreground" Value="{StaticResource Deep}" />
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="#DDE9E3" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
     <!-- Buttons on a toast -->
     <Style x:Key="DarkButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderBrush" Value="Transparent" />
         <Setter Property="Foreground" Value="{StaticResource OnDeep}" />
-        <Setter Property="Padding" Value="12,8" />
+        <Setter Property="Padding" Value="12,0" />
         <Style.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
                 <Setter Property="Background" Value="#33433D" />
@@ -126,9 +167,9 @@
         <Setter Property="Foreground" Value="{StaticResource Ink}" />
         <Setter Property="BorderBrush" Value="{StaticResource FieldLine}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="Padding" Value="8,0" />
-        <Setter Property="Height" Value="38" />
-        <Setter Property="Margin" Value="0,0,0,18" />
+        <Setter Property="Padding" Value="10,0" />
+        <Setter Property="Height" Value="40" />
+        <Setter Property="Margin" Value="0,0,0,16" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
 
@@ -157,11 +198,12 @@
 
     <!-- Dropdowns -->
     <Style TargetType="ComboBoxItem">
-        <Setter Property="Padding" Value="10,8" />
+        <Setter Property="Foreground" Value="{StaticResource Ink}" />
+        <Setter Property="Padding" Value="8" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ComboBoxItem">
-                    <Border x:Name="Row" Background="Transparent" CornerRadius="3" Padding="{TemplateBinding Padding}">
+                    <Border x:Name="Row" Background="Transparent" CornerRadius="4" Padding="{TemplateBinding Padding}">
                         <ContentPresenter />
                     </Border>
                     <ControlTemplate.Triggers>
@@ -190,18 +232,18 @@
                         <local:SmoothBorder x:Name="Box" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"
                                 CornerRadius="6" IsHitTestVisible="False">
                             <Grid>
-                                <ContentPresenter Margin="10,0,32,0" VerticalAlignment="Center"
+                                <ContentPresenter Margin="12,0,32,0" VerticalAlignment="Center"
                                                   Content="{TemplateBinding SelectionBoxItem}"
                                                   ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
                                                   ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}" />
-                                <Path Data="M 0 0 L 5 5 L 10 0" Stroke="{StaticResource Muted}" StrokeThickness="1.5"
+                                <Path x:Name="Arrow" Data="M 0 0 L 5 5 L 10 0" Stroke="{StaticResource Muted}" StrokeThickness="1.5"
                                       HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,12,0" />
                             </Grid>
                         </local:SmoothBorder>
                         <Popup x:Name="PART_Popup" AllowsTransparency="True" Placement="Bottom" VerticalOffset="4"
                                IsOpen="{TemplateBinding IsDropDownOpen}">
                             <local:SmoothBorder Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}"
-                                    BorderThickness="1" CornerRadius="6" Padding="4"
+                                    BorderThickness="1" CornerRadius="8" Padding="4"
                                     MinWidth="{TemplateBinding ActualWidth}" MaxHeight="{TemplateBinding MaxDropDownHeight}">
                                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                                     <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained" />
@@ -213,6 +255,53 @@
                         <Trigger Property="IsKeyboardFocusWithin" Value="True">
                             <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource Deep}" />
                             <Setter TargetName="Box" Property="BorderThickness" Value="2" />
+                        </Trigger>
+                        <!-- On the green band -->
+                        <Trigger Property="Tag" Value="Dark">
+                            <Setter TargetName="Arrow" Property="Stroke" Value="{StaticResource OnDeepMuted}" />
+                        </Trigger>
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions>
+                                <Condition Property="Tag" Value="Dark" />
+                                <Condition Property="IsKeyboardFocusWithin" Value="True" />
+                            </MultiTrigger.Conditions>
+                            <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource OnDeep}" />
+                        </MultiTrigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="DarkComboBox" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+        <Setter Property="Tag" Value="Dark" />
+        <Setter Property="Foreground" Value="{StaticResource OnDeep}" />
+        <Setter Property="BorderBrush" Value="{StaticResource OnDeepMuted}" />
+        <Setter Property="Height" Value="36" />
+        <Setter Property="Margin" Value="0" />
+    </Style>
+
+    <!-- Two choices on the green band, the chosen one underlined -->
+    <Style x:Key="Tab" TargetType="RadioButton">
+        <Setter Property="Foreground" Value="{StaticResource OnDeepMuted}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <Border x:Name="Underline" Background="Transparent" BorderBrush="Transparent"
+                            BorderThickness="0,0,0,1" Padding="0,0,0,4">
+                        <ContentPresenter RecognizesAccessKey="True" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter Property="Foreground" Value="{StaticResource OnDeep}" />
+                            <Setter TargetName="Underline" Property="BorderBrush" Value="{StaticResource OnDeep}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Underline" Property="BorderThickness" Value="0,0,0,2" />
+                            <Setter TargetName="Underline" Property="Padding" Value="0,0,0,3" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -282,41 +371,70 @@
         </Setter>
     </Style>
 
-    <!-- The subscription list -->
-    <Style TargetType="DataGrid">
-        <Setter Property="Background" Value="{StaticResource Surface}" />
+    <!-- The list of charges. Its headings are as wide as the rows, also when a scroll bar shows -->
+    <Style x:Key="ChargeListBox" TargetType="ListBox">
         <Setter Property="Foreground" Value="{StaticResource Ink}" />
-        <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="GridLinesVisibility" Value="Horizontal" />
-        <Setter Property="HorizontalGridLinesBrush" Value="{StaticResource Line}" />
-        <Setter Property="HeadersVisibility" Value="Column" />
-        <Setter Property="RowHeight" Value="50" />
-        <Setter Property="HorizontalScrollBarVisibility" Value="Disabled" />
-    </Style>
-
-    <Style TargetType="DataGridColumnHeader">
-        <Setter Property="Foreground" Value="{StaticResource Muted}" />
-        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
         <Setter Property="Template">
             <Setter.Value>
-                <ControlTemplate TargetType="DataGridColumnHeader">
-                    <Border Background="Transparent" BorderBrush="{StaticResource FieldLine}"
-                            BorderThickness="0,0,0,1" Padding="12,8">
-                        <StackPanel Orientation="Horizontal"
-                                    HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}">
+                <ControlTemplate TargetType="ListBox">
+                    <DockPanel>
+                        <Border DockPanel.Dock="Top" HorizontalAlignment="Left" Padding="12,0"
+                                Width="{Binding ViewportWidth, ElementName=Scroller}">
+                            <Border BorderBrush="{StaticResource FieldLine}" BorderThickness="0,0,0,1" Padding="0,8"
+                                    TextElement.Foreground="{StaticResource Muted}" TextElement.FontSize="12">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="180" />
+                                        <ColumnDefinition Width="36" />
+                                        <ColumnDefinition Width="116" />
+                                        <ColumnDefinition />
+                                        <ColumnDefinition Width="90" />
+                                        <ColumnDefinition Width="170" />
+                                        <ColumnDefinition Width="180" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Week" />
+                                    <TextBlock Text="Leaving" HorizontalAlignment="Right" />
+                                    <TextBlock Grid.Column="2" Text="Charged" />
+                                    <TextBlock Grid.Column="3" Text="Name" />
+                                    <TextBlock Grid.Column="4" Text="Paid with" />
+                                    <TextBlock Grid.Column="5" Text="Price" HorizontalAlignment="Right" />
+                                    <TextBlock Grid.Column="6" Text="Costs a year" HorizontalAlignment="Right" />
+                                </Grid>
+                            </Border>
+                        </Border>
+                        <ScrollViewer x:Name="Scroller" Focusable="False" CanContentScroll="False"
+                                      VerticalScrollBarVisibility="Auto">
+                            <ItemsPresenter />
+                        </ScrollViewer>
+                    </DockPanel>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="ChargeRow" TargetType="ListBoxItem">
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Height" Value="36" />
+        <Setter Property="AutomationProperties.Name" Value="{Binding Description}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListBoxItem">
+                    <Border x:Name="Row" Background="Transparent" Padding="12,0">
+                        <Border x:Name="Divider" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
                             <ContentPresenter />
-                            <Path x:Name="Arrow" Data="M 0 5 L 4 0 L 8 5" Stroke="{StaticResource Muted}"
-                                  StrokeThickness="1.5" VerticalAlignment="Center" Margin="6,0,0,0"
-                                  Visibility="Collapsed" />
-                        </StackPanel>
+                        </Border>
                     </Border>
                     <ControlTemplate.Triggers>
-                        <Trigger Property="SortDirection" Value="Ascending">
-                            <Setter TargetName="Arrow" Property="Visibility" Value="Visible" />
+                        <DataTrigger Binding="{Binding IsLastInWeek}" Value="True">
+                            <Setter TargetName="Divider" Property="BorderThickness" Value="0" />
+                        </DataTrigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Row" Property="Background" Value="#F7FAF8" />
                         </Trigger>
-                        <Trigger Property="SortDirection" Value="Descending">
-                            <Setter TargetName="Arrow" Property="Visibility" Value="Visible" />
-                            <Setter TargetName="Arrow" Property="Data" Value="M 0 0 L 4 5 L 8 0" />
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="Row" Property="Background" Value="#DDE9E3" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -324,59 +442,42 @@
         </Setter>
     </Style>
 
-    <Style x:Key="RightHeader" TargetType="DataGridColumnHeader"
-           BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
-        <Setter Property="HorizontalContentAlignment" Value="Right" />
-    </Style>
-
-    <Style TargetType="DataGridRow">
-        <Setter Property="Background" Value="{StaticResource Surface}" />
-        <Style.Triggers>
-            <Trigger Property="IsMouseOver" Value="True">
-                <Setter Property="Background" Value="#F7FAF8" />
-            </Trigger>
-            <Trigger Property="IsSelected" Value="True">
-                <Setter Property="Background" Value="#DDE9E3" />
-            </Trigger>
-        </Style.Triggers>
-    </Style>
-
-    <Style TargetType="DataGridCell">
-        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+    <!-- A week: its label and total on the left, its charges on the right -->
+    <Style x:Key="WeekGroup" TargetType="GroupItem">
+        <Setter Property="Focusable" Value="False" />
         <Setter Property="Template">
             <Setter.Value>
-                <ControlTemplate TargetType="DataGridCell">
-                    <Border Background="Transparent" Padding="12,0">
-                        <ContentPresenter VerticalAlignment="Center" />
-                    </Border>
+                <ControlTemplate TargetType="GroupItem">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="216" />
+                            <ColumnDefinition />
+                        </Grid.ColumnDefinitions>
+                        <DockPanel Height="36" VerticalAlignment="Top" Margin="12,0,24,0">
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding Name.TotalText}" VerticalAlignment="Center"
+                                       Style="{StaticResource LeavingAmount}" />
+                            <TextBlock Text="{Binding Name.Label}" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <ItemsPresenter Grid.Column="1" />
+                        <Border Grid.ColumnSpan="2" BorderBrush="{StaticResource FieldLine}" BorderThickness="0,0,0,1"
+                                Margin="12,0" IsHitTestVisible="False" />
+                    </Grid>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
     </Style>
 
-    <Style x:Key="CellText" TargetType="TextBlock">
-        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-        <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}" />
-    </Style>
-
-    <Style x:Key="NameText" TargetType="TextBlock" BasedOn="{StaticResource CellText}">
-        <Setter Property="FontWeight" Value="SemiBold" />
-    </Style>
-
-    <Style x:Key="AmountText" TargetType="TextBlock" BasedOn="{StaticResource CellText}">
-        <Setter Property="TextAlignment" Value="Right" />
-    </Style>
-
-    <!-- A category's share of the month -->
-    <Style x:Key="ShareBar" TargetType="ProgressBar">
-        <Setter Property="Height" Value="3" />
+    <!-- What a year costs, drawn from the right -->
+    <Style x:Key="YearBar" TargetType="ProgressBar">
+        <Setter Property="Height" Value="4" />
         <Setter Property="Maximum" Value="1" />
+        <Setter Property="FlowDirection" Value="RightToLeft" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ProgressBar">
                     <Grid>
-                        <Border x:Name="PART_Track" Background="{StaticResource DeepTrack}" />
-                        <Border x:Name="PART_Indicator" Background="{StaticResource OnDeep}" HorizontalAlignment="Left" />
+                        <Border x:Name="PART_Track" />
+                        <Border x:Name="PART_Indicator" Background="{StaticResource Deep}" HorizontalAlignment="Left" />
                     </Grid>
                 </ControlTemplate>
             </Setter.Value>

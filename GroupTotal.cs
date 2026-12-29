@@ -22,25 +22,15 @@ public class GroupTotal
             .ThenBy(g => g.Name)
             .ToList();
         var total = groups.Sum(g => g.Cents);
-
-        // Round everyone down, then give the missing units to the groups that lost the most.
-        // That way the list adds up to the rounded total.
-        var missing = (int)(Money.RoundToWhole(total) - groups.Sum(g => WholeBelow(g.Cents)));
-        var roundedUp = groups.OrderByDescending(g => Money.Trim(g.Cents) % 100).Take(missing).Select(g => g.Name).ToHashSet();
+        var texts = Money.FormatParts(groups.Select(g => g.Cents).ToList(), currency);
 
         return groups
-            .Select(g =>
+            .Select((g, i) => new GroupTotal
             {
-                var whole = WholeBelow(g.Cents) + (roundedUp.Contains(g.Name) ? 1 : 0);
-                return new GroupTotal
-                {
-                    Name = g.Name,
-                    MonthlyText = Money.FormatWhole(whole == 0 ? Math.Min(g.Cents, 1) : whole * 100, currency),
-                    Share = total == 0 ? 0 : (double)(g.Cents / total)
-                };
+                Name = g.Name,
+                MonthlyText = texts[i],
+                Share = total == 0 ? 0 : (double)(g.Cents / total)
             })
             .ToList();
     }
-
-    private static decimal WholeBelow(decimal cents) => decimal.Floor(Money.Trim(cents) / 100);
 }

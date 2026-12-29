@@ -4,86 +4,121 @@
         xmlns:local="clr-namespace:Nibble"
         xmlns:sys="clr-namespace:System;assembly=System.Runtime"
         Style="{StaticResource AppWindow}" Title="Nibble" PreviewKeyDown="Window_PreviewKeyDown"
-        Width="1160" Height="720" MinWidth="1060" MinHeight="540" WindowStartupLocation="CenterScreen">
+        Width="1160" Height="760" MinWidth="1060" MinHeight="580" WindowStartupLocation="CenterScreen">
     <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="ShowIf" />
+
         <!-- A name, an amount and its share of the month -->
-        <DataTemplate x:Key="TotalRow">
-            <StackPanel Margin="0,0,0,22">
-                <DockPanel Margin="0,0,0,8">
-                    <TextBlock DockPanel.Dock="Right" Text="{Binding MonthlyText}" Margin="12,0,0,0" />
-                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                </DockPanel>
-                <ProgressBar Style="{StaticResource ShareBar}" Value="{Binding Share, Mode=OneWay}"
-                             AutomationProperties.Name="{Binding Name}" />
+        <DataTemplate x:Key="TotalPart">
+            <StackPanel>
+                <Border x:Name="Bar" Height="8" Background="{StaticResource OnDeep}" Margin="0,0,0,8" />
+                <TextBlock TextTrimming="CharacterEllipsis"><Run
+                    Text="{Binding Name, Mode=OneWay}" /><Run Text="  " /><Run
+                    Text="{Binding MonthlyText, Mode=OneWay}" Foreground="{StaticResource OnDeepMuted}" /></TextBlock>
             </StackPanel>
+            <DataTemplate.Triggers>
+                <Trigger Property="ItemsControl.AlternationIndex" Value="1">
+                    <Setter TargetName="Bar" Property="Background" Value="{StaticResource OnDeepMuted}" />
+                </Trigger>
+                <Trigger Property="ItemsControl.AlternationIndex" Value="2">
+                    <Setter TargetName="Bar" Property="Background" Value="#6F9583" />
+                </Trigger>
+            </DataTemplate.Triggers>
         </DataTemplate>
+
+        <Style x:Key="TotalParts" TargetType="ItemsControl">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="AlternationCount" Value="3" />
+            <Setter Property="ItemTemplate" Value="{StaticResource TotalPart}" />
+            <Setter Property="ItemsPanel">
+                <Setter.Value>
+                    <ItemsPanelTemplate>
+                        <local:SharePanel />
+                    </ItemsPanelTemplate>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="ItemContainerStyle">
+                <Setter.Value>
+                    <Style TargetType="ContentPresenter">
+                        <Setter Property="local:SharePanel.Share" Value="{Binding Share}" />
+                    </Style>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
     <Grid>
-        <Grid x:Name="PageContent">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="290" />
-                <ColumnDefinition />
-            </Grid.ColumnDefinitions>
-
+        <DockPanel x:Name="PageContent">
             <!-- Totals -->
-            <DockPanel Background="{StaticResource Deep}" TextElement.Foreground="{StaticResource OnDeep}">
-                <TextBlock DockPanel.Dock="Top" Text="Nibble" Style="{StaticResource Heading}" Margin="28,24,28,0" />
+            <Grid DockPanel.Dock="Top" Background="{StaticResource Deep}" TextElement.Foreground="{StaticResource OnDeep}">
+                <Grid Margin="36,16,34,20">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="268" />
+                        <ColumnDefinition Width="20" />
+                        <ColumnDefinition />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
 
-                <StackPanel DockPanel.Dock="Top" Margin="28,44,28,36">
-                    <TextBlock Text="A typical month" Foreground="{StaticResource OnDeepMuted}" />
-                    <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left">
-                        <TextBlock x:Name="MonthlyTotalText" FontFamily="{StaticResource DisplayFont}" FontSize="50"
-                                   Typography.NumeralStyle="Lining" />
-                    </Viewbox>
-                    <local:SmoothBorder x:Name="TotalSkeleton" Background="{StaticResource DeepTrack}" CornerRadius="6"
-                                        Width="150" Height="44" HorizontalAlignment="Left" Margin="0,8" />
-                    <TextBlock x:Name="YearlyTotalText" Foreground="{StaticResource OnDeepMuted}" />
-                    <TextBlock x:Name="RatesText" Foreground="{StaticResource OnDeepMuted}" FontSize="12"
-                               TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed" />
-                </StackPanel>
-
-                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="28,0" Focusable="False">
-                    <StackPanel>
-                        <ItemsControl x:Name="CategoryTotalsList" Focusable="False"
-                                      ItemTemplate="{StaticResource TotalRow}" />
-                        <StackPanel x:Name="PaymentTotals" Margin="0,14,0,0" Visibility="Collapsed">
-                            <TextBlock Text="Paid with" Foreground="{StaticResource OnDeepMuted}" Margin="0,0,0,14" />
-                            <ItemsControl x:Name="PaymentTotalsList" Focusable="False"
-                                          ItemTemplate="{StaticResource TotalRow}" />
-                        </StackPanel>
+                    <TextBlock Text="Nibble" Style="{StaticResource Heading}" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button Content="Commands" Tag="Ctrl+K" Click="MenuButton_Click" Margin="0,0,8,0"
+                                Style="{StaticResource BandButton}" />
+                        <Button x:Name="AddButton" Content="Add" Tag="Ctrl+N" IsEnabled="False" Click="AddButton_Click"
+                                Style="{StaticResource BandPrimaryButton}" />
                     </StackPanel>
-                </ScrollViewer>
-            </DockPanel>
 
-            <!-- Warnings and the list -->
-            <DockPanel Grid.Column="1" Margin="32,24,32,24">
-                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,20">
-                    <Button x:Name="AddButton" DockPanel.Dock="Right" Content="Add" Tag="Ctrl+N" IsEnabled="False"
-                            Click="AddButton_Click" Style="{StaticResource PrimaryButton}" />
-                    <Button DockPanel.Dock="Right" Content="Commands" Tag="Ctrl+K" Click="MenuButton_Click"
-                            Margin="0,0,8,0" />
-                    <TextBlock Text="Subscriptions" Style="{StaticResource Heading}" VerticalAlignment="Center" />
+                    <StackPanel Grid.Row="1">
+                        <TextBlock Text="A typical month" Foreground="{StaticResource OnDeepMuted}" />
+                        <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left">
+                            <TextBlock x:Name="MonthlyTotalText" FontFamily="{StaticResource DisplayFont}" FontSize="54"
+                                       LineHeight="62" LineStackingStrategy="BlockLineHeight"
+                                       Typography.NumeralStyle="Lining" />
+                        </Viewbox>
+                        <local:SmoothBorder x:Name="TotalSkeleton" Background="{StaticResource DeepTrack}" CornerRadius="6"
+                                            Width="150" Height="44" HorizontalAlignment="Left" Margin="0,8" />
+                        <TextBlock x:Name="YearlyTotalText" Foreground="{StaticResource OnDeepMuted}" />
+                        <TextBlock x:Name="RatesText" Foreground="{StaticResource OnDeepMuted}" FontSize="12"
+                                   TextWrapping="Wrap" Margin="0,4,0,0" Visibility="Collapsed" />
+                    </StackPanel>
+
+                    <StackPanel x:Name="ListOptions" Grid.Row="1" Grid.Column="2" VerticalAlignment="Bottom"
+                                Margin="0,0,2,0" Visibility="Collapsed">
+                        <DockPanel Margin="0,0,0,12">
+                            <ComboBox x:Name="MainCurrencyBox" DockPanel.Dock="Right" Width="120" DisplayMemberPath="Label"
+                                      SelectedValuePath="Code" Style="{StaticResource DarkComboBox}"
+                                      AutomationProperties.Name="Totals in" SelectionChanged="MainCurrencyBox_SelectionChanged" />
+                            <TextBlock DockPanel.Dock="Right" Text="Totals in" Foreground="{StaticResource OnDeepMuted}"
+                                       VerticalAlignment="Center" Margin="16,0,8,0" />
+                            <StackPanel Orientation="Horizontal">
+                                <RadioButton x:Name="CategoryTab" Content="Category" IsChecked="True" Margin="0,0,16,0"
+                                             Style="{StaticResource Tab}" />
+                                <RadioButton x:Name="PaymentTab" Content="Paid with" Style="{StaticResource Tab}" />
+                            </StackPanel>
+                        </DockPanel>
+                        <ItemsControl x:Name="CategoryTotalsList" Style="{StaticResource TotalParts}"
+                                      Visibility="{Binding IsChecked, ElementName=CategoryTab, Converter={StaticResource ShowIf}}" />
+                        <ItemsControl x:Name="PaymentTotalsList" Style="{StaticResource TotalParts}"
+                                      Visibility="{Binding IsChecked, ElementName=PaymentTab, Converter={StaticResource ShowIf}}" />
+                    </StackPanel>
+                </Grid>
+            </Grid>
+
+            <!-- Charges, week by week -->
+            <DockPanel Margin="24,12,24,20">
+                <!-- The filter, and the total it changes -->
+                <DockPanel x:Name="ListBar" DockPanel.Dock="Top" Margin="12,0,12,4" Visibility="Collapsed">
+                    <TextBlock x:Name="LeavingTotalText" DockPanel.Dock="Right" Style="{StaticResource LeavingAmount}"
+                               VerticalAlignment="Center" />
+                    <TextBlock x:Name="LeavingText" DockPanel.Dock="Right" Foreground="{StaticResource Muted}"
+                               VerticalAlignment="Center" Margin="0,0,12,0" />
+                    <ComboBox x:Name="PaymentFilter" Width="160" Height="36" Margin="0" HorizontalAlignment="Left"
+                              AutomationProperties.Name="Show payments with" SelectionChanged="PaymentFilter_SelectionChanged" />
                 </DockPanel>
 
-                <local:SmoothBorder x:Name="WarningsPanel" DockPanel.Dock="Top" Background="{StaticResource BrassTint}"
-                        CornerRadius="8" Padding="16,14" Margin="0,0,0,20" Visibility="Collapsed">
-                    <StackPanel>
-                        <TextBlock Text="Coming up" FontWeight="SemiBold" Foreground="{StaticResource Brass}"
-                                   Margin="0,0,0,6" />
-                        <ScrollViewer MaxHeight="100" VerticalScrollBarVisibility="Auto" Focusable="False">
-                            <ItemsControl x:Name="WarningsList" Focusable="False">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,2" />
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </ScrollViewer>
-                    </StackPanel>
-                </local:SmoothBorder>
-
-                <StackPanel x:Name="RowActions" DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,20,0,0"
+                <StackPanel x:Name="RowActions" DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="10,12,10,0"
                             Visibility="Collapsed">
                     <Button x:Name="EditButton" Content="Edit" Tag="Ctrl+E" IsEnabled="False"
                             Click="EditButton_Click" Margin="0,0,8,0" />
@@ -91,23 +126,13 @@
                             Click="CancelButton_Click" />
                 </StackPanel>
 
-                <DockPanel x:Name="ListOptions" DockPanel.Dock="Top" Visibility="Collapsed">
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                        <TextBlock Text="Totals in" Foreground="{StaticResource Muted}" Margin="0,10,10,0" />
-                        <ComboBox x:Name="MainCurrencyBox" Width="130" DisplayMemberPath="Label" SelectedValuePath="Code"
-                                  AutomationProperties.Name="Totals in" SelectionChanged="MainCurrencyBox_SelectionChanged" />
-                    </StackPanel>
-                    <ComboBox x:Name="PaymentFilter" Width="170" HorizontalAlignment="Left"
-                              AutomationProperties.Name="Show payments with" SelectionChanged="PaymentFilter_SelectionChanged" />
-                </DockPanel>
-
                 <Grid>
                     <!-- Stands in for the list until it first loads -->
                     <ItemsControl x:Name="ListSkeleton" Focusable="False" Margin="12,8,12,0"
                                   AutomationProperties.Name="Loading your subscriptions">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <DockPanel Height="50">
+                                <DockPanel Height="48">
                                     <local:SmoothBorder DockPanel.Dock="Right" Background="{StaticResource Line}"
                                                         CornerRadius="4" Width="90" Height="14" />
                                     <local:SmoothBorder Background="{StaticResource Line}" CornerRadius="4"
@@ -122,39 +147,68 @@
                     </ItemsControl>
 
                     <Grid x:Name="ListArea">
-                        <DataGrid x:Name="SubscriptionsGrid" AutoGenerateColumns="False" IsReadOnly="True"
-                                  SelectionMode="Single" CanUserResizeColumns="False" CanUserReorderColumns="False"
-                                  CanUserResizeRows="False" Visibility="Collapsed"
-                                  SelectionChanged="SubscriptionsGrid_SelectionChanged">
-                            <DataGrid.Columns>
-                                <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="1.9*"
-                                                    ElementStyle="{StaticResource NameText}" />
-                                <DataGridTextColumn Header="Category" Binding="{Binding CategoryName}" Width="1.2*"
-                                                    ElementStyle="{StaticResource CellText}" />
-                                <DataGridTextColumn Header="Price" Binding="{Binding PriceText}" Width="115"
-                                                    SortMemberPath="MainCurrencyCents" HeaderStyle="{StaticResource RightHeader}"
-                                                    ElementStyle="{StaticResource AmountText}" />
-                                <DataGridTextColumn Header="Charged" Binding="{Binding CycleText}" Width="90"
-                                                    SortMemberPath="CycleMonths" ElementStyle="{StaticResource CellText}" />
-                                <DataGridTextColumn Header="Paid with" Binding="{Binding PaidWithText}" Width="90"
-                                                    ElementStyle="{StaticResource CellText}" />
-                                <DataGridTextColumn Header="Next charge" Binding="{Binding NextCharge, StringFormat='MMM d, yyyy'}"
-                                                    Width="120" SortMemberPath="NextCharge"
-                                                    ElementStyle="{StaticResource CellText}" />
-                            </DataGrid.Columns>
-                        </DataGrid>
+                        <ListBox x:Name="ChargeList" Style="{StaticResource ChargeListBox}"
+                                 ItemContainerStyle="{StaticResource ChargeRow}" Visibility="Collapsed"
+                                 AutomationProperties.Name="Charges" SelectionChanged="ChargeList_SelectionChanged">
+                            <ListBox.GroupStyle>
+                                <GroupStyle ContainerStyle="{StaticResource WeekGroup}" />
+                            </ListBox.GroupStyle>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid TextBlock.LineHeight="19">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="116" />
+                                            <ColumnDefinition />
+                                            <ColumnDefinition Width="90" />
+                                            <ColumnDefinition Width="108" />
+                                            <ColumnDefinition Width="62" />
+                                            <ColumnDefinition Width="112" />
+                                            <ColumnDefinition Width="68" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="DateText" Text="{Binding DateText}" VerticalAlignment="Center"
+                                                   ToolTip="{Binding Description}" />
+                                        <TextBlock Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                                   Margin="0,0,16,0" ToolTip="{Binding Subscription.Name}"><Run
+                                            x:Name="NameRun" Text="{Binding Subscription.Name, Mode=OneWay}" FontWeight="SemiBold" /><Run Text="   " /><Run
+                                            Text="{Binding Subscription.CategoryName, Mode=OneWay}" Foreground="{StaticResource Muted}" /><Run Text="   " /><Run
+                                            Text="{Binding Note, Mode=OneWay}" Foreground="{StaticResource Brass}" FontWeight="SemiBold" /></TextBlock>
+                                        <TextBlock Grid.Column="2" Text="{Binding Subscription.PaidWithText}"
+                                                   VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="3" Text="{Binding Subscription.PriceText}"
+                                                   HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="4" Text="{Binding Subscription.CycleText}" Margin="8,0,0,0"
+                                                   Foreground="{StaticResource Muted}" VerticalAlignment="Center" />
+                                        <ProgressBar x:Name="YearBar" Grid.Column="5" Margin="16,0,0,0" VerticalAlignment="Center"
+                                                     Value="{Binding YearShare, Mode=OneWay}" Style="{StaticResource YearBar}"
+                                                     AutomationProperties.Name="Costs a year" />
+                                        <TextBlock Grid.Column="6" Text="{Binding YearText}" HorizontalAlignment="Right"
+                                                   VerticalAlignment="Center" />
+                                    </Grid>
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding IsSoon}" Value="True">
+                                            <Setter TargetName="DateText" Property="Foreground" Value="{StaticResource Brass}" />
+                                            <Setter TargetName="DateText" Property="FontWeight" Value="SemiBold" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding IsRepeat}" Value="True">
+                                            <Setter TargetName="NameRun" Property="FontWeight" Value="Normal" />
+                                            <Setter TargetName="YearBar" Property="Visibility" Value="Hidden" />
+                                        </DataTrigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
 
                         <StackPanel x:Name="EmptyMessage" VerticalAlignment="Center" HorizontalAlignment="Center"
                                     Visibility="Collapsed">
-                            <TextBlock x:Name="EmptyTitle" Text="No subscriptions yet" Style="{StaticResource Heading}" FontSize="22"
+                            <TextBlock x:Name="EmptyTitle" Text="No subscriptions yet" Style="{StaticResource Heading}" FontSize="20"
                                        HorizontalAlignment="Center" />
-                            <TextBlock x:Name="EmptyHint" Text="Press Add to enter your first one." Foreground="{StaticResource Muted}"
+                            <TextBlock x:Name="EmptyHint" Text="Press Add to enter your first one" Foreground="{StaticResource Muted}"
                                        HorizontalAlignment="Center" Margin="0,4,0,0" />
                         </StackPanel>
                     </Grid>
                 </Grid>
             </DockPanel>
-        </Grid>
+        </DockPanel>
 
         <local:Toast x:Name="toast" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="24,24,24,88" />
         <local:CommandMenu x:Name="commandMenu" />

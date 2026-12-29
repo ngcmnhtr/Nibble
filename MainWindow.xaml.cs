@@ -3,6 +3,7 @@ using System.Net.NetworkInformation;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Threading;
 using Microsoft.Data.SqlClient;
@@ -43,6 +44,7 @@ namespace Nibble
         {
             currentUserId = userId;
             InitializeComponent();
+            Height = Math.Min(Height, SystemParameters.WorkArea.Height); // Fits small laptop screens.
             MainCurrencyBox.ItemsSource = Currency.All;
             PaymentFilter.ItemsSource = PaymentMethod.All.Prepend(AllPayments).ToList();
             PaymentFilter.SelectedIndex = 0;
@@ -172,28 +174,31 @@ namespace Nibble
             var isFirst = shownData == "";
             shownData = data;
 
-            var selected = SubscriptionsGrid.SelectedItem as Subscription;
-            sorted.ForEach(s => s.MainCurrencyCents = rates.Convert(s.PriceCents, s.Currency, mainCurrency));
+            var selected = ChargeList.SelectedItem as Charge;
             var visible = sorted.Where(s => filter == AllPayments || s.PaidWithText == filter).ToList();
-            SubscriptionsGrid.ItemsSource = visible;
-            if (selected is not null) SubscriptionsGrid.SelectedItem = visible.Find(s => IsSame(s, selected));
+            var plan = new ChargePlan(visible, today, rates, mainCurrency);
+            var byWeek = new ListCollectionView(plan.Charges);
+            byWeek.GroupDescriptions.Add(new PropertyGroupDescription(nameof(Charge.Week)));
+            ChargeList.ItemsSource = byWeek;
+            ChargeList.SelectedItem = FindCharge(selected?.Subscription, selected?.Date);
+
+            // These sit beside the rows, so they follow the filter. The totals at the top cover everything.
+            LeavingText.Text = $"Leaving by {plan.LastDay:MMM d}" + (filter == AllPayments ? "" : $" ({filter})");
+            LeavingTotalText.Text = plan.TotalText;
 
             Title = sorted.Count == 1 ? "Nibble: 1 subscription" : $"Nibble: {sorted.Count} subscriptions";
             EmptyTitle.Text = sorted.Count == 0 ? "No subscriptions yet" : "Nothing here";
-            EmptyHint.Text = sorted.Count == 0 ? "Press Add to enter your first one."
-                : filter == PaymentMethod.NotSet ? "Every subscription has a payment method."
-                : $"No subscriptions are marked as paid with {filter}.";
+            EmptyHint.Text = sorted.Count == 0 ? "Press Add to enter your first one"
+                : filter == PaymentMethod.NotSet ? "Every subscription has a payment method"
+                : $"No subscriptions are marked as paid with {filter}";
             EmptyMessage.Visibility = visible.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            SubscriptionsGrid.Visibility = visible.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+            ChargeList.Visibility = visible.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
             ListOptions.Visibility = sorted.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+            ListBar.Visibility = ListOptions.Visibility; // Stays when the filter finds nothing, so it can be changed back.
             MainCurrencyBox.SelectedValue = mainCurrency;
-            RowActions.Visibility = SubscriptionsGrid.Visibility;
+            RowActions.Visibility = ChargeList.Visibility;
 
             ShowTotals(sorted);
-
-            var warnings = sorted.Select(s => s.GetWarning(today)).OfType<string>().ToList();
-            WarningsList.ItemsSource = warnings;
-            WarningsPanel.Visibility = warnings.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
             if (isFirst) HideSkeletons();
         }
@@ -208,9 +213,8 @@ namespace Nibble
             YearlyTotalText.Text = $"{Money.FormatWhole(yearly, mainCurrency)} a year";
 
             PaymentTotalsList.ItemsSource = GroupTotal.From(all, s => s.PaidWithText, rates, mainCurrency);
-            PaymentTotals.Visibility = all.Exists(s => s.PaidWith is not null) ? Visibility.Visible : Visibility.Collapsed;
 
-            var missing = all.Where(s => s.MainCurrencyCents is null).Select(s => s.Name).ToList();
+            var missing = all.Where(s => rates.Convert(s.PriceCents, s.Currency, mainCurrency) is null).Select(s => s.Name).ToList();
             RatesText.Text = missing.Count > 0
                 ? $"Not counted, no exchange rate yet: {string.Join(", ", missing)}"
                 : (rateRetry.IsEnabled ? "Can't get new rates, using the ones from" : "Converted at rates from")
@@ -354,9 +358,18 @@ namespace Nibble
             if (index >= 0) list[index] = replacement;
         }
 
+        // The same day if it's still there, otherwise the subscription's first charge.
+        private Charge? FindCharge(Subscription? item, DateOnly? date = null)
+        {
+            if (item is null) return null;
+
+            var charges = ChargeList.Items.OfType<Charge>().Where(c => IsSame(c.Subscription, item)).ToList();
+            return charges.Find(c => c.Date == date) ?? charges.FirstOrDefault();
+        }
+
         private Subscription? GetSelected()
         {
-            if (SubscriptionsGrid.SelectedItem is Subscription selected) return selected;
+            if (ChargeList.SelectedItem is Charge selected) return selected.Subscription;
 
             if (hasLoaded) toast.Show("Pick a subscription first.");
             return null;
@@ -374,7 +387,7 @@ namespace Nibble
             }
             foreach (var item in currentList)
             {
-                var isSelected = item == SubscriptionsGrid.SelectedItem;
+                var isSelected = item == (ChargeList.SelectedItem as Charge)?.Subscription;
                 commands.Add(new($"Edit {item.Name}", isSelected ? "Ctrl+E" : "", () => SelectAnd(item, EditSelected)));
                 commands.Add(new($"Cancel {item.Name}", isSelected ? "Delete" : "", () => SelectAnd(item, CancelSelected)));
             }
@@ -383,8 +396,8 @@ namespace Nibble
 
         private void SelectAnd(Subscription item, Action run)
         {
-            if (!SubscriptionsGrid.Items.OfType<Subscription>().Any(s => IsSame(s, item))) PaymentFilter.SelectedIndex = 0;
-            SubscriptionsGrid.SelectedItem = SubscriptionsGrid.Items.OfType<Subscription>().FirstOrDefault(s => IsSame(s, item));
+            if (FindCharge(item) is null) PaymentFilter.SelectedIndex = 0;
+            ChargeList.SelectedItem = FindCharge(item);
             run();
         }
 
@@ -406,9 +419,9 @@ namespace Nibble
             if (!e.IsRepeat) run(); // Holding a key down counts once.
         }
 
-        private void SubscriptionsGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        private void ChargeList_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            EditButton.IsEnabled = SubscriptionsGrid.SelectedItem is not null;
+            EditButton.IsEnabled = ChargeList.SelectedItem is not null;
             CancelButton.IsEnabled = EditButton.IsEnabled;
         }
 

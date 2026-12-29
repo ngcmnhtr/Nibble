@@ -7,8 +7,8 @@
         <StackPanel Background="{StaticResource Deep}">
             <TextBlock Text="Nibble" Style="{StaticResource Heading}" FontSize="40"
                        Foreground="{StaticResource OnDeep}" Margin="28,28,28,0" />
-            <TextBlock Text="See every charge before it lands." Foreground="{StaticResource OnDeepMuted}"
-                       Margin="28,2,28,28" />
+            <TextBlock Text="See every charge before it lands" Foreground="{StaticResource OnDeepMuted}"
+                       Margin="28,4,28,28" />
         </StackPanel>
 
         <StackPanel Margin="28,24">

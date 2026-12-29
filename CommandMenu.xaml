@@ -6,11 +6,26 @@
              KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.ControlTabNavigation="Cycle">
     <Grid>
         <Border Background="#66101A16" MouseDown="Backdrop_MouseDown" />
-        <local:SmoothBorder Background="{StaticResource Surface}" CornerRadius="10" Padding="12" Width="520"
+        <local:SmoothBorder Background="{StaticResource Surface}" CornerRadius="12" Padding="12" Width="520"
                             VerticalAlignment="Top" Margin="0,72,0,24">
             <DockPanel>
-                <TextBox x:Name="SearchBox" DockPanel.Dock="Top" Margin="0,0,0,8" MaxLength="100"
-                         AutomationProperties.Name="Search commands" TextChanged="SearchBox_TextChanged" />
+                <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
+                    <TextBox x:Name="SearchBox" Margin="0" MaxLength="100"
+                             AutomationProperties.Name="Search commands" TextChanged="SearchBox_TextChanged" />
+                    <TextBlock Text="Search" IsHitTestVisible="False" VerticalAlignment="Center" Margin="13,0">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="{StaticResource Muted}" />
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Text, ElementName=SearchBox}" Value="">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </Grid>
                 <Grid>
                     <ListBox x:Name="CommandList" MaxHeight="320" BorderThickness="0" Focusable="False"
                              AutomationProperties.Name="Commands"
@@ -25,8 +40,8 @@
                                     <Setter.Value>
                                         <ControlTemplate TargetType="ListBoxItem">
                                             <local:SmoothBorder x:Name="Row" Background="Transparent" CornerRadius="6"
-                                                                Padding="12,10">
-                                                <ContentPresenter />
+                                                                Padding="12,0" Height="36">
+                                                <ContentPresenter VerticalAlignment="Center" />
                                             </local:SmoothBorder>
                                             <ControlTemplate.Triggers>
                                                 <Trigger Property="IsMouseOver" Value="True">
@@ -44,16 +59,24 @@
                         <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <DockPanel>
-                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Shortcut}" FontSize="12"
-                                               Foreground="{StaticResource Muted}" VerticalAlignment="Center"
-                                               Margin="12,0,0,0" />
-                                    <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                                    <local:SmoothBorder x:Name="Key" DockPanel.Dock="Right" CornerRadius="4" BorderThickness="1"
+                                                        BorderBrush="{StaticResource FieldLine}" Padding="4,1,4,2"
+                                                        VerticalAlignment="Center" Margin="12,0,0,0">
+                                        <TextBlock Text="{Binding Shortcut}" FontSize="12" Foreground="{StaticResource Muted}" />
+                                    </local:SmoothBorder>
+                                    <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis"
+                                               VerticalAlignment="Center" />
                                 </DockPanel>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding Shortcut}" Value="">
+                                        <Setter TargetName="Key" Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
                     <TextBlock x:Name="NoMatchText" Text="No matching commands" Foreground="{StaticResource Muted}"
-                               Margin="12,10" Visibility="Collapsed" />
+                               Margin="12,8" Visibility="Collapsed" />
                 </Grid>
             </DockPanel>
         </local:SmoothBorder>

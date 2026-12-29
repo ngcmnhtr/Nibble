@@ -24,4 +24,21 @@ public static class Money
 
     // A yearly price split over 12 months can have endless decimals. Without this, 49.99999... would round down.
     public static decimal Trim(decimal cents) => Math.Round(cents, 6);
+
+    // Whole amounts that add up to the rounded total: round everyone down,
+    // then give the missing units to the amounts that lost the most.
+    public static List<string> FormatParts(List<decimal> cents, string currencyCode)
+    {
+        static decimal WholeBelow(decimal c) => decimal.Floor(Trim(c) / 100);
+
+        var missing = (int)(RoundToWhole(cents.Sum()) - cents.Sum(WholeBelow));
+        var roundedUp = Enumerable.Range(0, cents.Count)
+            .OrderByDescending(i => Trim(cents[i]) % 100).Take(missing).ToHashSet();
+
+        return cents.Select((c, i) =>
+        {
+            var whole = WholeBelow(c) + (roundedUp.Contains(i) ? 1 : 0);
+            return FormatWhole(whole == 0 ? Math.Min(c, 1) : whole * 100, currencyCode);
+        }).ToList();
+    }
 }

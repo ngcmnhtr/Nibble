@@ -3,7 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:Nibble"
              Visibility="Collapsed" Opacity="0">
-    <local:SmoothBorder Background="{StaticResource Ink}" CornerRadius="8" Padding="18,8,8,8">
+    <local:SmoothBorder Background="{StaticResource Ink}" CornerRadius="8" Padding="16,8,8,8">
         <DockPanel TextElement.Foreground="{StaticResource OnDeep}">
             <Button DockPanel.Dock="Right" Style="{StaticResource DarkButton}" Content="Dismiss"
                     Click="DismissButton_Click" />
