@@ -13,6 +13,39 @@ public class Subscription
     public int PriceCents { get; set; }
     public int CycleMonths { get; set; }
     public DateOnly FirstChargeDate { get; set; }
+    public DateOnly NextCharge => GetNextCharge(DateOnly.FromDateTime(DateTime.Today));
     public int WarnDays { get; set; }
     public DateOnly? CancelledOn { get; set; }
+
+    // The first charge that falls on or after today.
+    public DateOnly GetNextCharge(DateOnly today)
+    {
+        if (FirstChargeDate >= today) return FirstChargeDate;
+
+        var monthsSinceFirst = (today.Year - FirstChargeDate.Year) * 12 + today.Month - FirstChargeDate.Month;
+        var cycles = monthsSinceFirst / CycleMonths;
+
+        // Always count from the first date, so January 31 gives February 28, then March 31.
+        var charge = FirstChargeDate.AddMonths(cycles * CycleMonths);
+        return charge >= today ? charge : FirstChargeDate.AddMonths((cycles + 1) * CycleMonths);
+    }
+
+    // The warning to show, or null if the next charge is further away than WarnDays.
+    public string? GetWarning(DateOnly today)
+    {
+        var nextCharge = GetNextCharge(today);
+        var daysLeft = nextCharge.DayNumber - today.DayNumber;
+        if (daysLeft > WarnDays) return null;
+
+        var when = daysLeft switch
+        {
+            0 => "today",
+            1 => "tomorrow",
+            _ => $"in {daysLeft} days"
+        };
+
+        // A first charge still ahead can be a free trial about to end.
+        var what = nextCharge == FirstChargeDate ? "first charge" : "next charge";
+        return $"{Name}: {what} {when}, {nextCharge:MMM d}, ${PriceCents / 100m:0.00}";
+    }
 }

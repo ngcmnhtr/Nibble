@@ -27,9 +27,17 @@ namespace Nibble
 
         private void LoadSubscriptions()
         {
-            var subscriptions = store.GetSubscriptions(CurrentUserId);
+            var today = DateOnly.FromDateTime(DateTime.Today);
+            var subscriptions = store.GetSubscriptions(CurrentUserId)
+                .OrderBy(s => s.GetNextCharge(today))
+                .ThenBy(s => s.Name)
+                .ToList();
             SubscriptionsGrid.ItemsSource = subscriptions;
             Title = $"Nibble: {subscriptions.Count} subscriptions";
+
+            var warnings = subscriptions.Select(s => s.GetWarning(today)).OfType<string>().ToList();
+            WarningsList.ItemsSource = warnings;
+            WarningsPanel.Visibility = warnings.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private void AddButton_Click(object sender, RoutedEventArgs e)
