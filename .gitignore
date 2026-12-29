@@ -5,3 +5,4 @@ dist/
 
 # Visual Studio settings and caches
 .vs/
+*.user
