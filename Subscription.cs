@@ -9,9 +9,14 @@ public class Subscription
     public int SubscriptionId { get; set; }
     public int UserId { get; set; }
     public int CategoryId { get; set; }
+    public string CategoryName { get; set; } = "";
     public string Name { get; set; } = "";
     public int PriceCents { get; set; }
+    public string PriceText => Money.Format(PriceCents);
     public int CycleMonths { get; set; }
+    public string CycleText => CycleMonths == 12 ? "Yearly" : "Monthly";
+    public long YearlyCents => PriceCents * 12L / CycleMonths;
+    public decimal MonthlyCents => PriceCents / (decimal)CycleMonths;
     public DateOnly FirstChargeDate { get; set; }
     public DateOnly NextCharge => GetNextCharge(DateOnly.FromDateTime(DateTime.Today));
     public int WarnDays { get; set; }
@@ -46,6 +51,6 @@ public class Subscription
 
         // A first charge still ahead can be a free trial about to end.
         var what = nextCharge == FirstChargeDate ? "first charge" : "next charge";
-        return $"{Name}: {what} {when}, {nextCharge:MMM d}, ${PriceCents / 100m:0.00}";
+        return $"{Name}: {what} {when}, {nextCharge:MMM d}, {PriceText}";
     }
 }

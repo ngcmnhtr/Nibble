@@ -1,36 +1,36 @@
 ﻿<Window x:Class="Nibble.SubscriptionWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Add subscription" Width="360" SizeToContent="Height"
+        Style="{StaticResource AppWindow}" Title="Add subscription" Width="420" SizeToContent="Height"
         ResizeMode="NoResize" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
-    <StackPanel Margin="16">
-        <Label Content="_Name" Target="{Binding ElementName=NameBox}" Padding="0,0,0,4" />
-        <TextBox x:Name="NameBox" MaxLength="100" Padding="4" Margin="0,0,0,12" />
+    <StackPanel Margin="28,24">
+        <Label Content="_Name" Target="{Binding ElementName=NameBox}" Style="{StaticResource FieldLabel}" />
+        <TextBox x:Name="NameBox" MaxLength="100" />
 
-        <Label Content="_Price, like 12.99" Target="{Binding ElementName=PriceBox}" Padding="0,0,0,4" />
-        <TextBox x:Name="PriceBox" Padding="4" Margin="0,0,0,12" />
+        <Label Content="_Price, like 12.99" Target="{Binding ElementName=PriceBox}" Style="{StaticResource FieldLabel}" />
+        <TextBox x:Name="PriceBox" />
 
-        <Label Content="_Category" Target="{Binding ElementName=CategoryBox}" Padding="0,0,0,4" />
-        <ComboBox x:Name="CategoryBox" DisplayMemberPath="Name" SelectedValuePath="CategoryId"
-                  Padding="4" Margin="0,0,0,12" />
+        <Label Content="_Category" Target="{Binding ElementName=CategoryBox}" Style="{StaticResource FieldLabel}" />
+        <ComboBox x:Name="CategoryBox" DisplayMemberPath="Name" SelectedValuePath="CategoryId" />
 
-        <Label Content="C_harged" Target="{Binding ElementName=CycleBox}" Padding="0,0,0,4" />
-        <ComboBox x:Name="CycleBox" SelectedIndex="0" Padding="4" Margin="0,0,0,12">
+        <Label Content="C_harged" Target="{Binding ElementName=CycleBox}" Style="{StaticResource FieldLabel}" />
+        <ComboBox x:Name="CycleBox" SelectedIndex="0">
             <ComboBoxItem Content="Monthly" />
             <ComboBoxItem Content="Yearly" />
         </ComboBox>
 
-        <Label Content="_First charge date" Target="{Binding ElementName=FirstChargePicker}" Padding="0,0,0,4" />
-        <DatePicker x:Name="FirstChargePicker" Margin="0,0,0,12" />
+        <Label Content="_First charge date" Target="{Binding ElementName=FirstChargePicker}" Style="{StaticResource FieldLabel}" />
+        <DatePicker x:Name="FirstChargePicker" />
 
-        <Label Content="_Warn me this many days before" Target="{Binding ElementName=WarnDaysBox}" Padding="0,0,0,4" />
-        <TextBox x:Name="WarnDaysBox" Text="3" Padding="4" Margin="0,0,0,12" />
+        <Label Content="_Warn me this many days before" Target="{Binding ElementName=WarnDaysBox}" Style="{StaticResource FieldLabel}" />
+        <TextBox x:Name="WarnDaysBox" Text="3" />
 
-        <TextBlock x:Name="ErrorText" Foreground="Firebrick" TextWrapping="Wrap" Margin="0,0,0,12" />
+        <TextBlock x:Name="ErrorText" Style="{StaticResource ErrorMessage}" />
 
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-            <Button Content="Close" IsCancel="True" Padding="12,6" Margin="0,0,8,0" />
-            <Button Content="Save" IsDefault="True" Click="SaveButton_Click" Padding="12,6" />
+            <Button Content="Close" Tag="Esc" IsCancel="True" Margin="0,0,8,0" />
+            <Button Content="Save" Tag="Enter" IsDefault="True" Click="SaveButton_Click"
+                    Style="{StaticResource PrimaryButton}" />
         </StackPanel>
     </StackPanel>
 </Window>

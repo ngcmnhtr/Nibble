@@ -4,8 +4,9 @@ namespace Nibble;
 
 public class SubscriptionStore
 {
+    // The last two settings report a lost database quickly, and let "Try again" reconnect straight away.
     private const string ConnectionString =
-        @"Server=VIVIAN\SQLEXPRESS;Database=Nibble;Integrated Security=true;Encrypt=true;TrustServerCertificate=true;";
+        @"Server=VIVIAN\SQLEXPRESS;Database=Nibble;Integrated Security=true;Encrypt=true;TrustServerCertificate=true;PoolBlockingPeriod=NeverBlock;ConnectRetryInterval=1;";
 
     public List<Subscription> GetSubscriptions(int userId)
     {
@@ -15,10 +16,11 @@ public class SubscriptionStore
         connection.Open();
 
         using var command = new SqlCommand(
-            @"SELECT SubscriptionId, UserId, CategoryId, Name, PriceCents,
-                 CycleMonths, FirstChargeDate, WarnDays, CancelledOn
-          FROM Subscriptions
-          WHERE UserId = @UserId AND CancelledOn IS NULL;", connection);
+            @"SELECT s.SubscriptionId, s.UserId, s.CategoryId, s.Name, s.PriceCents,
+                 s.CycleMonths, s.FirstChargeDate, s.WarnDays, s.CancelledOn, c.Name
+          FROM Subscriptions s
+          JOIN Categories c ON c.CategoryId = s.CategoryId
+          WHERE s.UserId = @UserId AND s.CancelledOn IS NULL;", connection);
         command.Parameters.AddWithValue("@UserId", userId);
 
         using var reader = command.ExecuteReader();
@@ -34,7 +36,8 @@ public class SubscriptionStore
                 CycleMonths = reader.GetInt32(5),
                 FirstChargeDate = DateOnly.FromDateTime(reader.GetDateTime(6)),
                 WarnDays = reader.GetInt32(7),
-                CancelledOn = reader.IsDBNull(8) ? null : DateOnly.FromDateTime(reader.GetDateTime(8))
+                CancelledOn = reader.IsDBNull(8) ? null : DateOnly.FromDateTime(reader.GetDateTime(8)),
+                CategoryName = reader.GetString(9)
             });
         }
 
@@ -53,6 +56,23 @@ public class SubscriptionStore
             AND CancelledOn IS NULL;", connection);
 
         command.Parameters.AddWithValue("@CancelledOn", DateTime.Today);
+        command.Parameters.AddWithValue("@SubscriptionId", subscriptionId);
+        command.Parameters.AddWithValue("@UserId", userId);
+
+        return command.ExecuteNonQuery() == 1;
+    }
+
+    // Undoes a cancel.
+    public bool RestoreSubscription(int subscriptionId, int userId)
+    {
+        using var connection = new SqlConnection(ConnectionString);
+        connection.Open();
+
+        using var command = new SqlCommand(
+            @"UPDATE Subscriptions
+          SET CancelledOn = NULL
+          WHERE SubscriptionId = @SubscriptionId AND UserId = @UserId
+            AND CancelledOn IS NOT NULL;", connection);
         command.Parameters.AddWithValue("@SubscriptionId", subscriptionId);
         command.Parameters.AddWithValue("@UserId", userId);
 
@@ -82,20 +102,34 @@ public class SubscriptionStore
         return list;
     }
 
-    public void AddSubscription(Subscription subscription, int userId)
+    // Returns the new ID. The same request key never adds a second row; it returns the first one's ID.
+    public int AddSubscription(Subscription subscription, int userId, Guid requestKey)
     {
         using var connection = new SqlConnection(ConnectionString);
         connection.Open();
 
         using var command = new SqlCommand(
             @"INSERT INTO Subscriptions
-                 (UserId, CategoryId, Name, PriceCents, CycleMonths, FirstChargeDate, WarnDays)
-          VALUES (@UserId, @CategoryId, @Name, @PriceCents, @CycleMonths, @FirstChargeDate, @WarnDays);",
+                 (UserId, CategoryId, Name, PriceCents, CycleMonths, FirstChargeDate, WarnDays, RequestKey)
+          OUTPUT INSERTED.SubscriptionId
+          VALUES (@UserId, @CategoryId, @Name, @PriceCents, @CycleMonths, @FirstChargeDate, @WarnDays, @RequestKey);",
             connection);
         command.Parameters.AddWithValue("@UserId", userId);
+        command.Parameters.AddWithValue("@RequestKey", requestKey);
         AddFieldParameters(command, subscription);
 
-        command.ExecuteNonQuery();
+        try
+        {
+            return (int)command.ExecuteScalar();
+        }
+        catch (SqlException ex) when (ex.Number is 2601 or 2627) // An earlier try already saved it.
+        {
+            using var find = new SqlCommand(
+                "SELECT SubscriptionId FROM Subscriptions WHERE RequestKey = @RequestKey AND UserId = @UserId;", connection);
+            find.Parameters.AddWithValue("@RequestKey", requestKey);
+            find.Parameters.AddWithValue("@UserId", userId);
+            return (int)find.ExecuteScalar();
+        }
     }
 
     // Returns false if the row is missing, cancelled or belongs to someone else.

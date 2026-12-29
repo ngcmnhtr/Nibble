@@ -1,0 +1,16 @@
+﻿<UserControl x:Class="Nibble.Toast"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:Nibble"
+             Visibility="Collapsed" Opacity="0">
+    <local:SmoothBorder Background="{StaticResource Ink}" CornerRadius="8" Padding="18,8,8,8">
+        <DockPanel TextElement.Foreground="{StaticResource OnDeep}">
+            <Button DockPanel.Dock="Right" Style="{StaticResource DarkButton}" Content="Dismiss"
+                    Click="DismissButton_Click" />
+            <Button x:Name="ActionButton" DockPanel.Dock="Right" Style="{StaticResource DarkButton}"
+                    FontWeight="SemiBold" Margin="12,0,0,0" Click="ActionButton_Click" />
+            <TextBlock x:Name="MessageText" TextWrapping="Wrap" MaxWidth="420" VerticalAlignment="Center"
+                       AutomationProperties.LiveSetting="Assertive" />
+        </DockPanel>
+    </local:SmoothBorder>
+</UserControl>

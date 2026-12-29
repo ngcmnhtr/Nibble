@@ -4,6 +4,6 @@
              xmlns:local="clr-namespace:Nibble"
              StartupUri="SignInWindow.xaml">
     <Application.Resources>
-         
+        <ResourceDictionary Source="Theme.xaml" />
     </Application.Resources>
 </Application>

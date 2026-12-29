@@ -21,6 +21,7 @@ public partial class SignInWindow : Window
         isCreating = !isCreating;
         Title = isCreating ? "Nibble: create account" : "Nibble: sign in";
         RepeatPanel.Visibility = isCreating ? Visibility.Visible : Visibility.Collapsed;
+        if (isCreating) Motion.Enter(RepeatPanel, -8, 180);
         SubmitButton.Content = isCreating ? "Create account" : "Sign in";
         SwitchButton.Content = isCreating ? "I have an account" : "New here?";
         RepeatInput.Clear();

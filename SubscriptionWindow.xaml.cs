@@ -10,6 +10,9 @@ public partial class SubscriptionWindow : Window
 {
     private readonly int subscriptionId;
 
+    // One key per form, so saving the same form twice adds one row.
+    public Guid RequestKey { get; } = Guid.NewGuid();
+
     // What was typed. Only read this after ShowDialog returns true.
     public Subscription Subscription { get; private set; } = new();
 
@@ -46,7 +49,7 @@ public partial class SubscriptionWindow : Window
             return;
         }
 
-        if (CategoryBox.SelectedValue is not int categoryId)
+        if (CategoryBox.SelectedItem is not Category category)
         {
             ErrorText.Text = "Pick a category.";
             return;
@@ -67,7 +70,8 @@ public partial class SubscriptionWindow : Window
         Subscription = new Subscription
         {
             SubscriptionId = subscriptionId,
-            CategoryId = categoryId,
+            CategoryId = category.CategoryId,
+            CategoryName = category.Name,
             Name = name,
             PriceCents = priceCents,
             CycleMonths = CycleBox.SelectedIndex == 1 ? 12 : 1,
