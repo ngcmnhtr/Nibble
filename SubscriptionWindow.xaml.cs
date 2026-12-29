@@ -16,10 +16,14 @@ public partial class SubscriptionWindow : Window
     // What was typed. Only read this after ShowDialog returns true.
     public Subscription Subscription { get; private set; } = new();
 
-    public SubscriptionWindow(List<Category> categories, Subscription? existing = null)
+    public SubscriptionWindow(List<Category> categories, string mainCurrency, Subscription? existing = null)
     {
         InitializeComponent();
         CategoryBox.ItemsSource = categories;
+        CurrencyBox.ItemsSource = Currency.All;
+        CurrencyBox.SelectedValue = mainCurrency;
+        PaidWithBox.ItemsSource = PaymentMethod.All;
+        PaidWithBox.SelectedItem = PaymentMethod.NotSet;
         NameBox.Focus();
 
         if (existing is null) return;
@@ -27,7 +31,9 @@ public partial class SubscriptionWindow : Window
         Title = "Edit subscription";
         subscriptionId = existing.SubscriptionId;
         NameBox.Text = existing.Name;
-        PriceBox.Text = (existing.PriceCents / 100m).ToString("0.00");
+        PriceBox.Text = (existing.PriceCents / 100m).ToString(Currency.Get(existing.Currency).Decimals == 0 ? "0" : "0.00");
+        CurrencyBox.SelectedValue = existing.Currency;
+        PaidWithBox.SelectedItem = existing.PaidWithText;
         CategoryBox.SelectedValue = existing.CategoryId;
         CycleBox.SelectedIndex = existing.CycleMonths == 12 ? 1 : 0;
         FirstChargePicker.SelectedDate = existing.FirstChargeDate.ToDateTime(TimeOnly.MinValue);
@@ -43,9 +49,16 @@ public partial class SubscriptionWindow : Window
             return;
         }
 
+        var currency = (Currency)CurrencyBox.SelectedItem;
         if (!TryReadCents(PriceBox.Text, out var priceCents))
         {
             ErrorText.Text = "Enter the price as a number, like 12.99.";
+            return;
+        }
+
+        if (currency.Decimals == 0 && priceCents % 100 != 0)
+        {
+            ErrorText.Text = $"{currency.Code} prices are whole numbers.";
             return;
         }
 
@@ -74,6 +87,8 @@ public partial class SubscriptionWindow : Window
             CategoryName = category.Name,
             Name = name,
             PriceCents = priceCents,
+            Currency = currency.Code,
+            PaidWith = PaidWithBox.SelectedItem as string is { } method && method != PaymentMethod.NotSet ? method : null,
             CycleMonths = CycleBox.SelectedIndex == 1 ? 12 : 1,
             FirstChargeDate = DateOnly.FromDateTime(firstCharge),
             WarnDays = warnDays
@@ -87,7 +102,7 @@ public partial class SubscriptionWindow : Window
         cents = 0;
         var style = NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite;
         if (!decimal.TryParse(text, style, CultureInfo.CurrentCulture, out var price)) return false;
-        if (price > 1_000_000 || price * 100 % 1 != 0) return false;
+        if (price > 20_000_000 || price * 100 % 1 != 0) return false;
 
         cents = (int)(price * 100);
         return true;

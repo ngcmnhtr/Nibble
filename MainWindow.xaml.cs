@@ -1,6 +1,10 @@
-﻿using System.Windows;
+﻿using System.Net.Http;
+using System.Net.NetworkInformation;
+using System.Text.Json;
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Threading;
 using Microsoft.Data.SqlClient;
 
 namespace Nibble
@@ -20,24 +24,65 @@ namespace Nibble
         // Changes still being saved. They are drawn on top of the saved list, so a failed one just drops out.
         private readonly List<Action<List<Subscription>>> pendingChanges = [];
 
+        private List<Subscription> currentList = []; // What the user sees, before the payment filter.
         private List<Category> categories = [];
+        private string mainCurrency = Currency.Default;
+        private ExchangeRates rates = new([], null);
         private string shownData = "";
 
         private bool hasLoaded;
         private bool isRefreshing;
         private bool refreshAgain;
         private bool closeWhenSaved;
+        private bool isDownloadingRates;
+        private readonly DispatcherTimer rateRetry = new(); // Runs only after a download failed.
+
+        private const string AllPayments = "All payments";
 
         public MainWindow(int userId)
         {
             currentUserId = userId;
             InitializeComponent();
+            MainCurrencyBox.ItemsSource = Currency.All;
+            PaymentFilter.ItemsSource = PaymentMethod.All.Prepend(AllPayments).ToList();
+            PaymentFilter.SelectedIndex = 0;
 
             Motion.StartPulse(ListSkeleton);
             Motion.StartPulse(TotalSkeleton);
             Motion.Enter(PageContent, 10, 250);
             Loaded += async (_, _) => await RefreshAsync();
             Activated += async (_, _) => await RefreshAsync();
+
+            rateRetry.Tick += async (_, _) =>
+            {
+                rateRetry.Stop();
+                await UpdateRatesAsync();
+            };
+            NetworkChange.NetworkAvailabilityChanged += Network_Changed;
+            Closed += (_, _) =>
+            {
+                NetworkChange.NetworkAvailabilityChanged -= Network_Changed;
+                rateRetry.Stop();
+            };
+        }
+
+        // Windows calls this on another thread, so it hands over to the window's own.
+        private void Network_Changed(object? sender, NetworkAvailabilityEventArgs e)
+        {
+            if (e.IsAvailable) Dispatcher.InvokeAsync(RetryRatesSoon);
+        }
+
+        // Back online: don't wait for the usual retry, but give the connection a moment to settle.
+        private void RetryRatesSoon()
+        {
+            if (rateRetry.IsEnabled) RetryRatesIn(TimeSpan.FromSeconds(3));
+        }
+
+        private void RetryRatesIn(TimeSpan wait)
+        {
+            rateRetry.Stop();
+            rateRetry.Interval = wait;
+            rateRetry.Start();
         }
 
         // Loads in the background and leaves what's on screen alone unless something changed.
@@ -53,14 +98,17 @@ namespace Nibble
             refreshAgain = false;
             try
             {
-                var (newSubscriptions, newCategories) = await Task.Run(() =>
-                    (store.GetSubscriptions(currentUserId), store.GetCategories()));
+                var (newSubscriptions, newCategories, newCurrency, newRates) = await Task.Run(() =>
+                    (store.GetSubscriptions(currentUserId), store.GetCategories(),
+                     store.GetMainCurrency(currentUserId), store.GetExchangeRates()));
 
                 categories = newCategories; // Ready for the form, so it opens without waiting.
                 if (pendingChanges.Count > 0 || refreshAgain) refreshAgain = true; // This data may miss a newer change.
                 else
                 {
                     savedList = newSubscriptions;
+                    mainCurrency = newCurrency;
+                    if (newRates.FetchedAtUtc > (rates.FetchedAtUtc ?? DateTime.MinValue)) rates = newRates;
                     hasLoaded = true;
                     ShowSubscriptions();
                 }
@@ -79,6 +127,33 @@ namespace Nibble
             }
 
             if (refreshAgain && pendingChanges.Count == 0) await RefreshAsync();
+            else await UpdateRatesAsync();
+        }
+
+        // Downloads rates only when a subscription needs converting and the saved ones are over 12 hours old.
+        private async Task UpdateRatesAsync()
+        {
+            var now = DateTime.UtcNow;
+            if (isDownloadingRates || rateRetry.IsEnabled || rates.FetchedAtUtc > now.AddHours(-12)
+                || currentList.TrueForAll(s => s.Currency == mainCurrency)) return;
+
+            isDownloadingRates = true;
+            try
+            {
+                var perEuro = await ExchangeRateService.DownloadAsync();
+                rates = new ExchangeRates(perEuro, now);
+                ShowSubscriptions();
+                await Task.Run(() => store.SaveExchangeRates(perEuro, now));
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException || IsDatabaseError(ex))
+            {
+                RetryRatesIn(TimeSpan.FromMinutes(5)); // Until then, totals use the last rates.
+                ShowSubscriptions();
+            }
+            finally
+            {
+                isDownloadingRates = false;
+            }
         }
 
         private void ShowSubscriptions()
@@ -87,33 +162,60 @@ namespace Nibble
             var current = savedList.ToList();
             pendingChanges.ForEach(change => change(current));
             var sorted = current.OrderBy(s => s.GetNextCharge(today)).ThenBy(s => s.Name).ToList();
+            var filter = PaymentFilter.SelectedItem as string ?? AllPayments;
+            currentList = sorted;
 
             var data = string.Join("\n", sorted.Select(s =>
-                $"{s.SubscriptionId}|{s.CategoryId}|{s.CategoryName}|{s.Name}|{s.PriceCents}|{s.CycleMonths}|{s.FirstChargeDate}|{s.WarnDays}"));
-            data = $"{today}\n{data}";
+                $"{s.SubscriptionId}|{s.CategoryId}|{s.CategoryName}|{s.Name}|{s.PriceCents}|{s.CycleMonths}|{s.FirstChargeDate}|{s.WarnDays}|{s.Currency}|{s.PaidWith}"));
+            data = $"{today}|{mainCurrency}|{rates.FetchedAtUtc?.Ticks}|{rateRetry.IsEnabled}|{filter}\n{data}";
             if (data == shownData) return;
             var isFirst = shownData == "";
             shownData = data;
 
             var selected = SubscriptionsGrid.SelectedItem as Subscription;
-            SubscriptionsGrid.ItemsSource = sorted;
-            if (selected is not null) SubscriptionsGrid.SelectedItem = sorted.Find(s => IsSame(s, selected));
+            sorted.ForEach(s => s.MainCurrencyCents = rates.Convert(s.PriceCents, s.Currency, mainCurrency));
+            var visible = sorted.Where(s => filter == AllPayments || s.PaidWithText == filter).ToList();
+            SubscriptionsGrid.ItemsSource = visible;
+            if (selected is not null) SubscriptionsGrid.SelectedItem = visible.Find(s => IsSame(s, selected));
 
             Title = sorted.Count == 1 ? "Nibble: 1 subscription" : $"Nibble: {sorted.Count} subscriptions";
-            EmptyMessage.Visibility = sorted.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            SubscriptionsGrid.Visibility = sorted.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+            EmptyTitle.Text = sorted.Count == 0 ? "No subscriptions yet" : "Nothing here";
+            EmptyHint.Text = sorted.Count == 0 ? "Press Add to enter your first one."
+                : filter == PaymentMethod.NotSet ? "Every subscription has a payment method."
+                : $"No subscriptions are marked as paid with {filter}.";
+            EmptyMessage.Visibility = visible.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            SubscriptionsGrid.Visibility = visible.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+            ListOptions.Visibility = sorted.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+            MainCurrencyBox.SelectedValue = mainCurrency;
             RowActions.Visibility = SubscriptionsGrid.Visibility;
 
-            var totals = CategoryTotal.FromSubscriptions(sorted);
-            CategoryTotalsList.ItemsSource = totals;
-            MonthlyTotalText.Text = Money.Format(totals.Sum(t => t.MonthlyCents));
-            YearlyTotalText.Text = $"{Money.Format(sorted.Sum(s => s.YearlyCents))} a year";
+            ShowTotals(sorted);
 
             var warnings = sorted.Select(s => s.GetWarning(today)).OfType<string>().ToList();
             WarningsList.ItemsSource = warnings;
             WarningsPanel.Visibility = warnings.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
             if (isFirst) HideSkeletons();
+        }
+
+        // Totals always cover every subscription, whatever the filter shows.
+        private void ShowTotals(List<Subscription> all)
+        {
+            CategoryTotalsList.ItemsSource = GroupTotal.From(all, s => s.CategoryName, rates, mainCurrency);
+            var monthly = all.Sum(s => rates.Convert(s.MonthlyCents, s.Currency, mainCurrency) ?? 0);
+            MonthlyTotalText.Text = Money.FormatWhole(monthly, mainCurrency);
+            var yearly = all.Sum(s => rates.Convert(s.YearlyCents, s.Currency, mainCurrency) ?? 0);
+            YearlyTotalText.Text = $"{Money.FormatWhole(yearly, mainCurrency)} a year";
+
+            PaymentTotalsList.ItemsSource = GroupTotal.From(all, s => s.PaidWithText, rates, mainCurrency);
+            PaymentTotals.Visibility = all.Exists(s => s.PaidWith is not null) ? Visibility.Visible : Visibility.Collapsed;
+
+            var missing = all.Where(s => s.MainCurrencyCents is null).Select(s => s.Name).ToList();
+            RatesText.Text = missing.Count > 0
+                ? $"Not counted, no exchange rate yet: {string.Join(", ", missing)}"
+                : (rateRetry.IsEnabled ? "Can't get new rates, using the ones from" : "Converted at rates from")
+                    + $" {rates.FetchedAtUtc?.ToLocalTime():MMM d}";
+            RatesText.Visibility = all.Exists(s => s.Currency != mainCurrency) ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private void HideSkeletons()
@@ -128,7 +230,7 @@ namespace Nibble
         }
 
         // Shows the change now, saves it in the background, and drops it if the save fails.
-        private async Task SaveAsync(Action<List<Subscription>> change, Func<bool> save, string failure)
+        private async Task<bool> SaveAsync(Action<List<Subscription>> change, Func<bool> save, string failure)
         {
             pendingChanges.Add(change);
             ShowSubscriptions();
@@ -158,9 +260,10 @@ namespace Nibble
                 toast.Show(failure, "Try again", async () => await SaveAsync(change, save, failure));
             }
 
-            if (pendingChanges.Count > 0) return;
+            if (pendingChanges.Count > 0) return isSaved;
             if (closeWhenSaved) Close();
             else await RefreshAsync();
+            return isSaved;
         }
 
         private static bool IsDatabaseError(Exception ex) => ex is SqlException or InvalidOperationException;
@@ -179,10 +282,11 @@ namespace Nibble
         {
             if (!hasLoaded) return;
 
-            var form = new SubscriptionWindow(categories) { Owner = this };
+            var form = new SubscriptionWindow(categories, mainCurrency) { Owner = this };
             if (form.ShowDialog() != true) return;
 
             var added = form.Subscription;
+            if (added.PaidWithText != PaymentFilter.SelectedItem as string) PaymentFilter.SelectedIndex = 0; // So it shows.
             await SaveAsync(
                 list => PutInList(list, added),
                 () =>
@@ -197,7 +301,7 @@ namespace Nibble
         {
             if (GetSelected() is not Subscription before) return;
 
-            var form = new SubscriptionWindow(categories, before) { Owner = this };
+            var form = new SubscriptionWindow(categories, mainCurrency, before) { Owner = this };
             if (form.ShowDialog() != true) return;
 
             var after = form.Subscription;
@@ -219,7 +323,9 @@ namespace Nibble
                 list => RemoveFromList(list, cancelled),
                 () => store.CancelSubscription(cancelled.SubscriptionId, currentUserId),
                 $"Couldn't cancel {cancelled.Name}, so it's back in your list.");
-            toast.ShowUndo($"{cancelled.Name} marked as cancelled. Cancel with the company too.",
+            var reminder = cancelled.PaidWith == PaymentMethod.PayPal
+                ? "Stop its PayPal payments too." : "Cancel with the company too.";
+            toast.ShowUndo($"{cancelled.Name} marked as cancelled. {reminder}",
                 () => Restore(cancelled));
             await saving;
         }
@@ -261,7 +367,12 @@ namespace Nibble
             if (!hasLoaded) return;
 
             var commands = new List<MenuCommand> { new("Add subscription", "Ctrl+N", AddSubscription) };
-            foreach (var item in SubscriptionsGrid.Items.OfType<Subscription>())
+            if (currentList.Count > 0)
+            {
+                commands.Add(new("Show PayPal only", "", () => PaymentFilter.SelectedItem = PaymentMethod.PayPal));
+                commands.Add(new("Show all payments", "", () => PaymentFilter.SelectedIndex = 0));
+            }
+            foreach (var item in currentList)
             {
                 var isSelected = item == SubscriptionsGrid.SelectedItem;
                 commands.Add(new($"Edit {item.Name}", isSelected ? "Ctrl+E" : "", () => SelectAnd(item, EditSelected)));
@@ -272,6 +383,7 @@ namespace Nibble
 
         private void SelectAnd(Subscription item, Action run)
         {
+            if (!SubscriptionsGrid.Items.OfType<Subscription>().Any(s => IsSame(s, item))) PaymentFilter.SelectedIndex = 0;
             SubscriptionsGrid.SelectedItem = SubscriptionsGrid.Items.OfType<Subscription>().FirstOrDefault(s => IsSame(s, item));
             run();
         }
@@ -298,6 +410,25 @@ namespace Nibble
         {
             EditButton.IsEnabled = SubscriptionsGrid.SelectedItem is not null;
             CancelButton.IsEnabled = EditButton.IsEnabled;
+        }
+
+        private void PaymentFilter_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (hasLoaded) ShowSubscriptions();
+        }
+
+        private async void MainCurrencyBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (!hasLoaded || MainCurrencyBox.SelectedValue is not string chosen || chosen == mainCurrency) return;
+
+            var before = mainCurrency;
+            mainCurrency = chosen;
+            var isSaved = await SaveAsync(_ => { }, () => store.SetMainCurrency(currentUserId, chosen),
+                "Couldn't change your main currency.");
+            if (isSaved || mainCurrency != chosen) return;
+
+            mainCurrency = before;
+            ShowSubscriptions();
         }
 
         private void AddButton_Click(object sender, RoutedEventArgs e) => AddSubscription();

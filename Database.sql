@@ -32,7 +32,7 @@ IF OBJECT_ID('Subscriptions') IS NULL
         UserId          INT NOT NULL REFERENCES Users (UserId),
         CategoryId      INT NOT NULL REFERENCES Categories (CategoryId),
         Name            NVARCHAR(100) NOT NULL,
-        PriceCents      INT NOT NULL,  -- 1299 is $12.99.
+        PriceCents      INT NOT NULL,  -- Hundredths: 1299 is $12.99.
         CycleMonths     INT NOT NULL,  -- 1 is monthly, 12 is yearly.
         FirstChargeDate DATE NOT NULL,
         WarnDays        INT NOT NULL,
@@ -51,6 +51,27 @@ IF COL_LENGTH('Subscriptions', 'RequestKey') IS NULL
     ADD RequestKey UNIQUEIDENTIFIER NOT NULL
         CONSTRAINT DF_Subscriptions_RequestKey DEFAULT NEWID()
         CONSTRAINT UQ_Subscriptions_RequestKey UNIQUE;
+GO
+
+-- What each price is in, and how it is paid. PaidWith is empty until someone picks one.
+IF COL_LENGTH('Subscriptions', 'Currency') IS NULL
+    ALTER TABLE Subscriptions
+    ADD Currency CHAR(3) NOT NULL DEFAULT 'USD',
+        PaidWith NVARCHAR(20) NULL;
+
+-- The currency each person sees totals in.
+IF COL_LENGTH('Users', 'MainCurrency') IS NULL
+    ALTER TABLE Users
+    ADD MainCurrency CHAR(3) NOT NULL DEFAULT 'USD';
+
+-- The last exchange rates Nibble downloaded.
+IF OBJECT_ID('ExchangeRates') IS NULL
+    CREATE TABLE ExchangeRates
+    (
+        Currency  CHAR(3) PRIMARY KEY,
+        PerEuro   DECIMAL(18, 8) NOT NULL, -- How much one euro buys.
+        FetchedAt DATETIME2 NOT NULL       -- In UTC.
+    );
 GO
 
 -- Nibble has no screen for adding categories, so it needs some to start with.

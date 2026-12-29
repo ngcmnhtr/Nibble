@@ -4,7 +4,21 @@
         xmlns:local="clr-namespace:Nibble"
         xmlns:sys="clr-namespace:System;assembly=System.Runtime"
         Style="{StaticResource AppWindow}" Title="Nibble" PreviewKeyDown="Window_PreviewKeyDown"
-        Width="1080" Height="680" MinWidth="900" MinHeight="540" WindowStartupLocation="CenterScreen">
+        Width="1160" Height="720" MinWidth="1060" MinHeight="540" WindowStartupLocation="CenterScreen">
+    <Window.Resources>
+        <!-- A name, an amount and its share of the month -->
+        <DataTemplate x:Key="TotalRow">
+            <StackPanel Margin="0,0,0,22">
+                <DockPanel Margin="0,0,0,8">
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding MonthlyText}" Margin="12,0,0,0" />
+                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                </DockPanel>
+                <ProgressBar Style="{StaticResource ShareBar}" Value="{Binding Share, Mode=OneWay}"
+                             AutomationProperties.Name="{Binding Name}" />
+            </StackPanel>
+        </DataTemplate>
+    </Window.Resources>
+
     <Grid>
         <Grid x:Name="PageContent">
             <Grid.ColumnDefinitions>
@@ -25,23 +39,20 @@
                     <local:SmoothBorder x:Name="TotalSkeleton" Background="{StaticResource DeepTrack}" CornerRadius="6"
                                         Width="150" Height="44" HorizontalAlignment="Left" Margin="0,8" />
                     <TextBlock x:Name="YearlyTotalText" Foreground="{StaticResource OnDeepMuted}" />
+                    <TextBlock x:Name="RatesText" Foreground="{StaticResource OnDeepMuted}" FontSize="12"
+                               TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed" />
                 </StackPanel>
 
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="28,0" Focusable="False">
-                    <ItemsControl x:Name="CategoryTotalsList" Focusable="False">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <StackPanel Margin="0,0,0,22">
-                                    <DockPanel Margin="0,0,0,8">
-                                        <TextBlock DockPanel.Dock="Right" Text="{Binding MonthlyText}" Margin="12,0,0,0" />
-                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                                    </DockPanel>
-                                    <ProgressBar Style="{StaticResource ShareBar}" Value="{Binding Share, Mode=OneWay}"
-                                                 AutomationProperties.Name="{Binding Name}" />
-                                </StackPanel>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                    <StackPanel>
+                        <ItemsControl x:Name="CategoryTotalsList" Focusable="False"
+                                      ItemTemplate="{StaticResource TotalRow}" />
+                        <StackPanel x:Name="PaymentTotals" Margin="0,14,0,0" Visibility="Collapsed">
+                            <TextBlock Text="Paid with" Foreground="{StaticResource OnDeepMuted}" Margin="0,0,0,14" />
+                            <ItemsControl x:Name="PaymentTotalsList" Focusable="False"
+                                          ItemTemplate="{StaticResource TotalRow}" />
+                        </StackPanel>
+                    </StackPanel>
                 </ScrollViewer>
             </DockPanel>
 
@@ -80,6 +91,16 @@
                             Click="CancelButton_Click" />
                 </StackPanel>
 
+                <DockPanel x:Name="ListOptions" DockPanel.Dock="Top" Visibility="Collapsed">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <TextBlock Text="Totals in" Foreground="{StaticResource Muted}" Margin="0,10,10,0" />
+                        <ComboBox x:Name="MainCurrencyBox" Width="130" DisplayMemberPath="Label" SelectedValuePath="Code"
+                                  AutomationProperties.Name="Totals in" SelectionChanged="MainCurrencyBox_SelectionChanged" />
+                    </StackPanel>
+                    <ComboBox x:Name="PaymentFilter" Width="170" HorizontalAlignment="Left"
+                              AutomationProperties.Name="Show payments with" SelectionChanged="PaymentFilter_SelectionChanged" />
+                </DockPanel>
+
                 <Grid>
                     <!-- Stands in for the list until it first loads -->
                     <ItemsControl x:Name="ListSkeleton" Focusable="False" Margin="12,8,12,0"
@@ -110,22 +131,24 @@
                                                     ElementStyle="{StaticResource NameText}" />
                                 <DataGridTextColumn Header="Category" Binding="{Binding CategoryName}" Width="1.2*"
                                                     ElementStyle="{StaticResource CellText}" />
-                                <DataGridTextColumn Header="Price" Binding="{Binding PriceText}" Width="*"
-                                                    SortMemberPath="PriceCents" HeaderStyle="{StaticResource RightHeader}"
+                                <DataGridTextColumn Header="Price" Binding="{Binding PriceText}" Width="115"
+                                                    SortMemberPath="MainCurrencyCents" HeaderStyle="{StaticResource RightHeader}"
                                                     ElementStyle="{StaticResource AmountText}" />
-                                <DataGridTextColumn Header="Charged" Binding="{Binding CycleText}" Width="0.9*"
+                                <DataGridTextColumn Header="Charged" Binding="{Binding CycleText}" Width="90"
                                                     SortMemberPath="CycleMonths" ElementStyle="{StaticResource CellText}" />
+                                <DataGridTextColumn Header="Paid with" Binding="{Binding PaidWithText}" Width="90"
+                                                    ElementStyle="{StaticResource CellText}" />
                                 <DataGridTextColumn Header="Next charge" Binding="{Binding NextCharge, StringFormat='MMM d, yyyy'}"
-                                                    Width="1.2*" SortMemberPath="NextCharge"
+                                                    Width="120" SortMemberPath="NextCharge"
                                                     ElementStyle="{StaticResource CellText}" />
                             </DataGrid.Columns>
                         </DataGrid>
 
                         <StackPanel x:Name="EmptyMessage" VerticalAlignment="Center" HorizontalAlignment="Center"
                                     Visibility="Collapsed">
-                            <TextBlock Text="No subscriptions yet" Style="{StaticResource Heading}" FontSize="22"
+                            <TextBlock x:Name="EmptyTitle" Text="No subscriptions yet" Style="{StaticResource Heading}" FontSize="22"
                                        HorizontalAlignment="Center" />
-                            <TextBlock Text="Press Add to enter your first one." Foreground="{StaticResource Muted}"
+                            <TextBlock x:Name="EmptyHint" Text="Press Add to enter your first one." Foreground="{StaticResource Muted}"
                                        HorizontalAlignment="Center" Margin="0,4,0,0" />
                         </StackPanel>
                     </Grid>

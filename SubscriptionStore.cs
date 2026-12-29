@@ -31,7 +31,8 @@ public class SubscriptionStore
 
         using var command = new SqlCommand(
             @"SELECT s.SubscriptionId, s.UserId, s.CategoryId, s.Name, s.PriceCents,
-                 s.CycleMonths, s.FirstChargeDate, s.WarnDays, s.CancelledOn, c.Name
+                 s.CycleMonths, s.FirstChargeDate, s.WarnDays, s.CancelledOn, c.Name,
+                 s.Currency, s.PaidWith
           FROM Subscriptions s
           JOIN Categories c ON c.CategoryId = s.CategoryId
           WHERE s.UserId = @UserId AND s.CancelledOn IS NULL;", connection);
@@ -51,7 +52,9 @@ public class SubscriptionStore
                 FirstChargeDate = DateOnly.FromDateTime(reader.GetDateTime(6)),
                 WarnDays = reader.GetInt32(7),
                 CancelledOn = reader.IsDBNull(8) ? null : DateOnly.FromDateTime(reader.GetDateTime(8)),
-                CategoryName = reader.GetString(9)
+                CategoryName = reader.GetString(9),
+                Currency = reader.GetString(10),
+                PaidWith = reader.IsDBNull(11) ? null : reader.GetString(11)
             });
         }
 
@@ -124,9 +127,11 @@ public class SubscriptionStore
 
         using var command = new SqlCommand(
             @"INSERT INTO Subscriptions
-                 (UserId, CategoryId, Name, PriceCents, CycleMonths, FirstChargeDate, WarnDays, RequestKey)
+                 (UserId, CategoryId, Name, PriceCents, CycleMonths, FirstChargeDate, WarnDays,
+                  Currency, PaidWith, RequestKey)
           OUTPUT INSERTED.SubscriptionId
-          VALUES (@UserId, @CategoryId, @Name, @PriceCents, @CycleMonths, @FirstChargeDate, @WarnDays, @RequestKey);",
+          VALUES (@UserId, @CategoryId, @Name, @PriceCents, @CycleMonths, @FirstChargeDate, @WarnDays,
+                  @Currency, @PaidWith, @RequestKey);",
             connection);
         command.Parameters.AddWithValue("@UserId", userId);
         command.Parameters.AddWithValue("@RequestKey", requestKey);
@@ -155,7 +160,8 @@ public class SubscriptionStore
         using var command = new SqlCommand(
             @"UPDATE Subscriptions
           SET CategoryId = @CategoryId, Name = @Name, PriceCents = @PriceCents,
-              CycleMonths = @CycleMonths, FirstChargeDate = @FirstChargeDate, WarnDays = @WarnDays
+              CycleMonths = @CycleMonths, FirstChargeDate = @FirstChargeDate, WarnDays = @WarnDays,
+              Currency = @Currency, PaidWith = @PaidWith
           WHERE SubscriptionId = @SubscriptionId AND UserId = @UserId
             AND CancelledOn IS NULL;", connection);
         command.Parameters.AddWithValue("@SubscriptionId", subscription.SubscriptionId);
@@ -174,6 +180,8 @@ public class SubscriptionStore
         command.Parameters.AddWithValue("@CycleMonths", subscription.CycleMonths);
         command.Parameters.AddWithValue("@FirstChargeDate", subscription.FirstChargeDate);
         command.Parameters.AddWithValue("@WarnDays", subscription.WarnDays);
+        command.Parameters.AddWithValue("@Currency", subscription.Currency);
+        command.Parameters.AddWithValue("@PaidWith", (object?)subscription.PaidWith ?? DBNull.Value);
     }
 
     // Returns the new user's ID, or null if the username is taken.
@@ -252,5 +260,75 @@ public class SubscriptionStore
         command.Parameters.AddWithValue("@UserId", userId);
 
         command.ExecuteNonQuery();
+    }
+
+    // The currency a user sees totals in.
+    public string GetMainCurrency(int userId)
+    {
+        using var connection = new SqlConnection(ConnectionString);
+        connection.Open();
+
+        using var command = new SqlCommand("SELECT MainCurrency FROM Users WHERE UserId = @UserId;", connection);
+        command.Parameters.AddWithValue("@UserId", userId);
+
+        return (string)command.ExecuteScalar();
+    }
+
+    public bool SetMainCurrency(int userId, string currency)
+    {
+        using var connection = new SqlConnection(ConnectionString);
+        connection.Open();
+
+        using var command = new SqlCommand(
+            "UPDATE Users SET MainCurrency = @Currency WHERE UserId = @UserId;", connection);
+        command.Parameters.AddWithValue("@Currency", currency);
+        command.Parameters.AddWithValue("@UserId", userId);
+
+        return command.ExecuteNonQuery() == 1;
+    }
+
+    // The last rates Nibble downloaded. Everyone shares them.
+    public ExchangeRates GetExchangeRates()
+    {
+        var perEuro = new Dictionary<string, decimal>();
+        DateTime? oldest = null;
+
+        using var connection = new SqlConnection(ConnectionString);
+        connection.Open();
+
+        using var command = new SqlCommand("SELECT Currency, PerEuro, FetchedAt FROM ExchangeRates;", connection);
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            perEuro[reader.GetString(0)] = reader.GetDecimal(1);
+            var fetchedAt = DateTime.SpecifyKind(reader.GetDateTime(2), DateTimeKind.Utc);
+            if (oldest is null || fetchedAt < oldest) oldest = fetchedAt;
+        }
+
+        return new ExchangeRates(perEuro, oldest);
+    }
+
+    // Replaces all the rates together, so old and new ones never mix.
+    public void SaveExchangeRates(Dictionary<string, decimal> perEuro, DateTime fetchedAtUtc)
+    {
+        using var connection = new SqlConnection(ConnectionString);
+        connection.Open();
+        using var transaction = connection.BeginTransaction();
+
+        using (var clear = new SqlCommand("DELETE FROM ExchangeRates WITH (TABLOCKX);", connection, transaction))
+            clear.ExecuteNonQuery();
+
+        foreach (var (currency, rate) in perEuro)
+        {
+            using var command = new SqlCommand(
+                "INSERT INTO ExchangeRates (Currency, PerEuro, FetchedAt) VALUES (@Currency, @PerEuro, @FetchedAt);",
+                connection, transaction);
+            command.Parameters.AddWithValue("@Currency", currency);
+            command.Parameters.AddWithValue("@PerEuro", rate);
+            command.Parameters.AddWithValue("@FetchedAt", fetchedAtUtc);
+            command.ExecuteNonQuery();
+        }
+
+        transaction.Commit();
     }
 }

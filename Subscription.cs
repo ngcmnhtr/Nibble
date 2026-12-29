@@ -12,7 +12,11 @@ public class Subscription
     public string CategoryName { get; set; } = "";
     public string Name { get; set; } = "";
     public int PriceCents { get; set; }
-    public string PriceText => Money.Format(PriceCents);
+    public string Currency { get; set; } = Nibble.Currency.Default;
+    public string PriceText => Money.Format(PriceCents, Currency);
+    public decimal? MainCurrencyCents { get; set; } // For sorting prices in different currencies.
+    public string? PaidWith { get; set; } // Empty until someone picks one.
+    public string PaidWithText => PaidWith ?? PaymentMethod.NotSet;
     public int CycleMonths { get; set; }
     public string CycleText => CycleMonths == 12 ? "Yearly" : "Monthly";
     public long YearlyCents => PriceCents * 12L / CycleMonths;
