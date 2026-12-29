@@ -1,4 +1,5 @@
-﻿using System.Net.Http;
+﻿using System.IO;
+using System.Net.Http;
 using System.Net.NetworkInformation;
 using System.Text.Json;
 using System.Windows;
@@ -6,7 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Threading;
-using Microsoft.Data.SqlClient;
+using Microsoft.Data.Sqlite;
 
 namespace Nibble
 {
@@ -270,7 +271,8 @@ namespace Nibble
             return isSaved;
         }
 
-        private static bool IsDatabaseError(Exception ex) => ex is SqlException or InvalidOperationException;
+        private static bool IsDatabaseError(Exception ex) =>
+            ex is SqliteException or IOException or UnauthorizedAccessException;
 
         // Closing waits for unfinished saves, so a change on screen is never lost.
         protected override void OnClosing(System.ComponentModel.CancelEventArgs e)

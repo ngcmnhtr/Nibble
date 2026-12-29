@@ -1,35 +1,72 @@
-﻿using Microsoft.Data.SqlClient;
+﻿using System.IO;
+using Microsoft.Data.Sqlite;
 
 namespace Nibble;
 
 public class SubscriptionStore
 {
-    // Set the NIBBLE_SERVER environment variable to use a different SQL Server.
-    public static readonly string ServerName =
-        Environment.GetEnvironmentVariable("NIBBLE_SERVER") is { Length: > 0 } name ? name : @".\SQLEXPRESS";
+    // One file per Windows user. Nibble creates it the first time it is needed.
+    public static readonly string FilePath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Nibble", "Nibble.db");
 
-    private static readonly string ConnectionString = new SqlConnectionStringBuilder
+    private static readonly string ConnectionString = new SqliteConnectionStringBuilder
     {
-        DataSource = ServerName,
-        InitialCatalog = "Nibble",
-        IntegratedSecurity = true,
-        Encrypt = true,
-        TrustServerCertificate = true,
-
-        // These report a missing database quickly, and let "Try again" reconnect straight away.
-        ConnectTimeout = 5,
-        ConnectRetryInterval = 1,
-        PoolBlockingPeriod = PoolBlockingPeriod.NeverBlock
+        DataSource = FilePath,
+        ForeignKeys = true,
+        DefaultTimeout = 5 // Seconds to wait if something else is using the file.
     }.ConnectionString;
+
+    private static readonly Lock SetupLock = new();
+    private static bool isReady;
+
+    private static SqliteConnection Open()
+    {
+        lock (SetupLock)
+        {
+            if (!isReady)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+                using var setup = Connect();
+                CreateTables(setup);
+                isReady = true;
+            }
+        }
+
+        return Connect();
+    }
+
+    private static SqliteConnection Connect()
+    {
+        var connection = new SqliteConnection(ConnectionString);
+        connection.Open();
+
+        // Makes a save wait its turn, for up to 5 seconds, while something else is reading.
+        using var command = new SqliteCommand("PRAGMA busy_timeout = 5000;", connection);
+        command.ExecuteNonQuery();
+        return connection;
+    }
+
+    // Runs Database.sql, which is built into the app. It only adds what is missing.
+    private static void CreateTables(SqliteConnection connection)
+    {
+        using var script = typeof(SubscriptionStore).Assembly.GetManifestResourceStream("Nibble.Database.sql")!;
+        using var reader = new StreamReader(script);
+        using var transaction = connection.BeginTransaction();
+        using var command = new SqliteCommand(reader.ReadToEnd(), connection, transaction);
+        command.ExecuteNonQuery();
+        transaction.Commit();
+    }
+
+    // Something with the same name or key is already there.
+    private static bool IsDuplicate(SqliteException ex) => ex.SqliteExtendedErrorCode == 2067;
 
     public List<Subscription> GetSubscriptions(int userId)
     {
         var list = new List<Subscription>();
 
-        using var connection = new SqlConnection(ConnectionString);
-        connection.Open();
+        using var connection = Open();
 
-        using var command = new SqlCommand(
+        using var command = new SqliteCommand(
             @"SELECT s.SubscriptionId, s.UserId, s.CategoryId, s.Name, s.PriceCents,
                  s.CycleMonths, s.FirstChargeDate, s.WarnDays, s.CancelledOn, c.Name,
                  s.Currency, s.PaidWith
@@ -49,9 +86,9 @@ public class SubscriptionStore
                 Name = reader.GetString(3),
                 PriceCents = reader.GetInt32(4),
                 CycleMonths = reader.GetInt32(5),
-                FirstChargeDate = DateOnly.FromDateTime(reader.GetDateTime(6)),
+                FirstChargeDate = reader.GetFieldValue<DateOnly>(6),
                 WarnDays = reader.GetInt32(7),
-                CancelledOn = reader.IsDBNull(8) ? null : DateOnly.FromDateTime(reader.GetDateTime(8)),
+                CancelledOn = reader.IsDBNull(8) ? null : reader.GetFieldValue<DateOnly>(8),
                 CategoryName = reader.GetString(9),
                 Currency = reader.GetString(10),
                 PaidWith = reader.IsDBNull(11) ? null : reader.GetString(11)
@@ -63,16 +100,15 @@ public class SubscriptionStore
 
     public bool CancelSubscription(int subscriptionId, int userId)
     {
-        using var connection = new SqlConnection(ConnectionString);
-        connection.Open();
+        using var connection = Open();
 
-        using var command = new SqlCommand(
+        using var command = new SqliteCommand(
             @"UPDATE Subscriptions
           SET CancelledOn = @CancelledOn
           WHERE SubscriptionId = @SubscriptionId AND UserId = @UserId
             AND CancelledOn IS NULL;", connection);
 
-        command.Parameters.AddWithValue("@CancelledOn", DateTime.Today);
+        command.Parameters.AddWithValue("@CancelledOn", DateOnly.FromDateTime(DateTime.Today));
         command.Parameters.AddWithValue("@SubscriptionId", subscriptionId);
         command.Parameters.AddWithValue("@UserId", userId);
 
@@ -82,10 +118,9 @@ public class SubscriptionStore
     // Undoes a cancel.
     public bool RestoreSubscription(int subscriptionId, int userId)
     {
-        using var connection = new SqlConnection(ConnectionString);
-        connection.Open();
+        using var connection = Open();
 
-        using var command = new SqlCommand(
+        using var command = new SqliteCommand(
             @"UPDATE Subscriptions
           SET CancelledOn = NULL
           WHERE SubscriptionId = @SubscriptionId AND UserId = @UserId
@@ -100,10 +135,9 @@ public class SubscriptionStore
     {
         var list = new List<Category>();
 
-        using var connection = new SqlConnection(ConnectionString);
-        connection.Open();
+        using var connection = Open();
 
-        using var command = new SqlCommand(
+        using var command = new SqliteCommand(
             "SELECT CategoryId, Name FROM Categories ORDER BY Name;", connection);
 
         using var reader = command.ExecuteReader();
@@ -122,16 +156,15 @@ public class SubscriptionStore
     // Returns the new ID. The same request key never adds a second row; it returns the first one's ID.
     public int AddSubscription(Subscription subscription, int userId, Guid requestKey)
     {
-        using var connection = new SqlConnection(ConnectionString);
-        connection.Open();
+        using var connection = Open();
 
-        using var command = new SqlCommand(
+        using var command = new SqliteCommand(
             @"INSERT INTO Subscriptions
                  (UserId, CategoryId, Name, PriceCents, CycleMonths, FirstChargeDate, WarnDays,
                   Currency, PaidWith, RequestKey)
-          OUTPUT INSERTED.SubscriptionId
           VALUES (@UserId, @CategoryId, @Name, @PriceCents, @CycleMonths, @FirstChargeDate, @WarnDays,
-                  @Currency, @PaidWith, @RequestKey);",
+                  @Currency, @PaidWith, @RequestKey);
+          SELECT last_insert_rowid();",
             connection);
         command.Parameters.AddWithValue("@UserId", userId);
         command.Parameters.AddWithValue("@RequestKey", requestKey);
@@ -139,25 +172,24 @@ public class SubscriptionStore
 
         try
         {
-            return (int)command.ExecuteScalar();
+            return (int)(long)command.ExecuteScalar()!;
         }
-        catch (SqlException ex) when (ex.Number is 2601 or 2627) // An earlier try already saved it.
+        catch (SqliteException ex) when (IsDuplicate(ex)) // An earlier try already saved it.
         {
-            using var find = new SqlCommand(
+            using var find = new SqliteCommand(
                 "SELECT SubscriptionId FROM Subscriptions WHERE RequestKey = @RequestKey AND UserId = @UserId;", connection);
             find.Parameters.AddWithValue("@RequestKey", requestKey);
             find.Parameters.AddWithValue("@UserId", userId);
-            return (int)find.ExecuteScalar();
+            return (int)(long)find.ExecuteScalar()!;
         }
     }
 
     // Returns false if the row is missing, cancelled or belongs to someone else.
     public bool UpdateSubscription(Subscription subscription, int userId)
     {
-        using var connection = new SqlConnection(ConnectionString);
-        connection.Open();
+        using var connection = Open();
 
-        using var command = new SqlCommand(
+        using var command = new SqliteCommand(
             @"UPDATE Subscriptions
           SET CategoryId = @CategoryId, Name = @Name, PriceCents = @PriceCents,
               CycleMonths = @CycleMonths, FirstChargeDate = @FirstChargeDate, WarnDays = @WarnDays,
@@ -172,7 +204,7 @@ public class SubscriptionStore
     }
 
     // The fields the add and edit form fills in.
-    private static void AddFieldParameters(SqlCommand command, Subscription subscription)
+    private static void AddFieldParameters(SqliteCommand command, Subscription subscription)
     {
         command.Parameters.AddWithValue("@CategoryId", subscription.CategoryId);
         command.Parameters.AddWithValue("@Name", subscription.Name);
@@ -187,22 +219,21 @@ public class SubscriptionStore
     // Returns the new user's ID, or null if the username is taken.
     public int? AddUser(string username, byte[] passwordHash, byte[] passwordSalt)
     {
-        using var connection = new SqlConnection(ConnectionString);
-        connection.Open();
+        using var connection = Open();
 
-        using var command = new SqlCommand(
+        using var command = new SqliteCommand(
             @"INSERT INTO Users (Username, PasswordHash, PasswordSalt)
-          OUTPUT INSERTED.UserId
-          VALUES (@Username, @PasswordHash, @PasswordSalt);", connection);
+          VALUES (@Username, @PasswordHash, @PasswordSalt);
+          SELECT last_insert_rowid();", connection);
         command.Parameters.AddWithValue("@Username", username);
         command.Parameters.AddWithValue("@PasswordHash", passwordHash);
         command.Parameters.AddWithValue("@PasswordSalt", passwordSalt);
 
         try
         {
-            return (int)command.ExecuteScalar();
+            return (int)(long)command.ExecuteScalar()!;
         }
-        catch (SqlException ex) when (ex.Number is 2601 or 2627) // Breaks the unique rule on Username.
+        catch (SqliteException ex) when (IsDuplicate(ex)) // Breaks the unique rule on Username.
         {
             return null;
         }
@@ -211,12 +242,11 @@ public class SubscriptionStore
     // Returns null if there's no such user.
     public UserLogin? GetLogin(string username)
     {
-        using var connection = new SqlConnection(ConnectionString);
-        connection.Open();
+        using var connection = Open();
 
-        using var command = new SqlCommand(
+        using var command = new SqliteCommand(
             @"SELECT UserId, PasswordHash, PasswordSalt,
-                 CASE WHEN LockedUntil > SYSUTCDATETIME() THEN 1 ELSE 0 END
+                 CASE WHEN LockedUntil > strftime('%Y-%m-%d %H:%M:%f', 'now') THEN 1 ELSE 0 END
           FROM Users
           WHERE Username = @Username;", connection);
         command.Parameters.AddWithValue("@Username", username);
@@ -236,14 +266,13 @@ public class SubscriptionStore
     // The 5th wrong password locks the account for 15 minutes and starts the count again.
     public void RecordFailedLogin(int userId)
     {
-        using var connection = new SqlConnection(ConnectionString);
-        connection.Open();
+        using var connection = Open();
 
-        using var command = new SqlCommand(
+        using var command = new SqliteCommand(
             @"UPDATE Users
           SET FailedLogins = CASE WHEN FailedLogins >= 4 THEN 0 ELSE FailedLogins + 1 END,
               LockedUntil = CASE WHEN FailedLogins >= 4
-                                 THEN DATEADD(MINUTE, 15, SYSUTCDATETIME()) ELSE LockedUntil END
+                                 THEN strftime('%Y-%m-%d %H:%M:%f', 'now', '+15 minutes') ELSE LockedUntil END
           WHERE UserId = @UserId;", connection);
         command.Parameters.AddWithValue("@UserId", userId);
 
@@ -252,10 +281,9 @@ public class SubscriptionStore
 
     public void ResetFailedLogins(int userId)
     {
-        using var connection = new SqlConnection(ConnectionString);
-        connection.Open();
+        using var connection = Open();
 
-        using var command = new SqlCommand(
+        using var command = new SqliteCommand(
             "UPDATE Users SET FailedLogins = 0, LockedUntil = NULL WHERE UserId = @UserId;", connection);
         command.Parameters.AddWithValue("@UserId", userId);
 
@@ -265,21 +293,19 @@ public class SubscriptionStore
     // The currency a user sees totals in.
     public string GetMainCurrency(int userId)
     {
-        using var connection = new SqlConnection(ConnectionString);
-        connection.Open();
+        using var connection = Open();
 
-        using var command = new SqlCommand("SELECT MainCurrency FROM Users WHERE UserId = @UserId;", connection);
+        using var command = new SqliteCommand("SELECT MainCurrency FROM Users WHERE UserId = @UserId;", connection);
         command.Parameters.AddWithValue("@UserId", userId);
 
-        return (string)command.ExecuteScalar();
+        return (string)command.ExecuteScalar()!;
     }
 
     public bool SetMainCurrency(int userId, string currency)
     {
-        using var connection = new SqlConnection(ConnectionString);
-        connection.Open();
+        using var connection = Open();
 
-        using var command = new SqlCommand(
+        using var command = new SqliteCommand(
             "UPDATE Users SET MainCurrency = @Currency WHERE UserId = @UserId;", connection);
         command.Parameters.AddWithValue("@Currency", currency);
         command.Parameters.AddWithValue("@UserId", userId);
@@ -293,10 +319,9 @@ public class SubscriptionStore
         var perEuro = new Dictionary<string, decimal>();
         DateTime? oldest = null;
 
-        using var connection = new SqlConnection(ConnectionString);
-        connection.Open();
+        using var connection = Open();
 
-        using var command = new SqlCommand("SELECT Currency, PerEuro, FetchedAt FROM ExchangeRates;", connection);
+        using var command = new SqliteCommand("SELECT Currency, PerEuro, FetchedAt FROM ExchangeRates;", connection);
         using var reader = command.ExecuteReader();
         while (reader.Read())
         {
@@ -311,16 +336,15 @@ public class SubscriptionStore
     // Replaces all the rates together, so old and new ones never mix.
     public void SaveExchangeRates(Dictionary<string, decimal> perEuro, DateTime fetchedAtUtc)
     {
-        using var connection = new SqlConnection(ConnectionString);
-        connection.Open();
+        using var connection = Open();
         using var transaction = connection.BeginTransaction();
 
-        using (var clear = new SqlCommand("DELETE FROM ExchangeRates WITH (TABLOCKX);", connection, transaction))
+        using (var clear = new SqliteCommand("DELETE FROM ExchangeRates;", connection, transaction))
             clear.ExecuteNonQuery();
 
         foreach (var (currency, rate) in perEuro)
         {
-            using var command = new SqlCommand(
+            using var command = new SqliteCommand(
                 "INSERT INTO ExchangeRates (Currency, PerEuro, FetchedAt) VALUES (@Currency, @PerEuro, @FetchedAt);",
                 connection, transaction);
             command.Parameters.AddWithValue("@Currency", currency);

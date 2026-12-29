@@ -1,5 +1,6 @@
 ﻿using System.Windows;
-using Microsoft.Data.SqlClient;
+using System.IO;
+using Microsoft.Data.Sqlite;
 
 namespace Nibble;
 
@@ -46,11 +47,10 @@ public partial class SignInWindow : Window
         {
             userId = isCreating ? await CreateAccount(username, password) : await SignIn(username, password);
         }
-        catch (SqlException)
+        catch (Exception ex) when (ex is SqliteException or IOException or UnauthorizedAccessException)
         {
-            ErrorText.Text = $"Couldn't open the Nibble database on {SubscriptionStore.ServerName}. " +
-                "Check that SQL Server is running and that you've run Database.sql. " +
-                "If your server has another name, set NIBBLE_SERVER to it and restart Nibble.";
+            ErrorText.Text = $"Couldn't open Nibble's data file, {SubscriptionStore.FilePath}. " +
+                "Close anything else that is using it, then try again.";
             return;
         }
         finally

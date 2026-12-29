@@ -1,81 +1,49 @@
--- Builds the Nibble database. Open this file in SQL Server Management Studio and press Execute.
--- It is safe to run again: it adds what is missing and keeps the data that is already there.
--- Nibble connects to .\SQLEXPRESS. If your server has another name, set the NIBBLE_SERVER environment variable to it.
+-- The tables Nibble keeps in its data file. This script is built into the app,
+-- which runs it when it starts using the file. It only adds what is missing.
 
-IF DB_ID('Nibble') IS NULL
-    CREATE DATABASE Nibble;
-GO
+CREATE TABLE IF NOT EXISTS Users
+(
+    UserId       INTEGER PRIMARY KEY AUTOINCREMENT,
+    Username     TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    PasswordHash BLOB NULL, -- Never the password itself.
+    PasswordSalt BLOB NULL,
+    FailedLogins INTEGER NOT NULL DEFAULT 0,
+    LockedUntil  TEXT NULL, -- In UTC. Set after too many wrong passwords.
+    MainCurrency TEXT NOT NULL DEFAULT 'USD' -- What this person sees totals in.
+);
 
-USE Nibble;
-GO
+CREATE TABLE IF NOT EXISTS Categories
+(
+    CategoryId INTEGER PRIMARY KEY AUTOINCREMENT,
+    Name       TEXT NOT NULL UNIQUE COLLATE NOCASE
+);
 
-IF OBJECT_ID('Users') IS NULL
-    CREATE TABLE Users
-    (
-        UserId       INT IDENTITY PRIMARY KEY,
-        Username     NVARCHAR(50) NOT NULL UNIQUE,
-        PasswordHash VARBINARY(32) NULL, -- Never the password itself.
-        PasswordSalt VARBINARY(16) NULL
-    );
-
-IF OBJECT_ID('Categories') IS NULL
-    CREATE TABLE Categories
-    (
-        CategoryId INT IDENTITY PRIMARY KEY,
-        Name       NVARCHAR(50) NOT NULL UNIQUE
-    );
-
-IF OBJECT_ID('Subscriptions') IS NULL
-    CREATE TABLE Subscriptions
-    (
-        SubscriptionId  INT IDENTITY PRIMARY KEY,
-        UserId          INT NOT NULL REFERENCES Users (UserId),
-        CategoryId      INT NOT NULL REFERENCES Categories (CategoryId),
-        Name            NVARCHAR(100) NOT NULL,
-        PriceCents      INT NOT NULL,  -- Hundredths: 1299 is $12.99.
-        CycleMonths     INT NOT NULL,  -- 1 is monthly, 12 is yearly.
-        FirstChargeDate DATE NOT NULL,
-        WarnDays        INT NOT NULL,
-        CancelledOn     DATE NULL      -- Empty while the subscription is active.
-    );
-
--- Counts wrong passwords, and locks the account for a while after too many.
-IF COL_LENGTH('Users', 'FailedLogins') IS NULL
-    ALTER TABLE Users
-    ADD FailedLogins INT NOT NULL DEFAULT 0,
-        LockedUntil DATETIME2 NULL;
-
--- Stops the same form from being saved twice.
-IF COL_LENGTH('Subscriptions', 'RequestKey') IS NULL
-    ALTER TABLE Subscriptions
-    ADD RequestKey UNIQUEIDENTIFIER NOT NULL
-        CONSTRAINT DF_Subscriptions_RequestKey DEFAULT NEWID()
-        CONSTRAINT UQ_Subscriptions_RequestKey UNIQUE;
-GO
-
--- What each price is in, and how it is paid. PaidWith is empty until someone picks one.
-IF COL_LENGTH('Subscriptions', 'Currency') IS NULL
-    ALTER TABLE Subscriptions
-    ADD Currency CHAR(3) NOT NULL DEFAULT 'USD',
-        PaidWith NVARCHAR(20) NULL;
-
--- The currency each person sees totals in.
-IF COL_LENGTH('Users', 'MainCurrency') IS NULL
-    ALTER TABLE Users
-    ADD MainCurrency CHAR(3) NOT NULL DEFAULT 'USD';
+CREATE TABLE IF NOT EXISTS Subscriptions
+(
+    SubscriptionId  INTEGER PRIMARY KEY AUTOINCREMENT,
+    UserId          INTEGER NOT NULL REFERENCES Users (UserId),
+    CategoryId      INTEGER NOT NULL REFERENCES Categories (CategoryId),
+    Name            TEXT NOT NULL,
+    PriceCents      INTEGER NOT NULL, -- Hundredths: 1299 is $12.99.
+    Currency        TEXT NOT NULL DEFAULT 'USD',
+    CycleMonths     INTEGER NOT NULL, -- 1 is monthly, 12 is yearly.
+    FirstChargeDate TEXT NOT NULL,    -- Like 2027-01-31.
+    WarnDays        INTEGER NOT NULL,
+    PaidWith        TEXT NULL,        -- Empty until someone picks one.
+    CancelledOn     TEXT NULL,        -- Empty while the subscription is active.
+    RequestKey      TEXT NOT NULL UNIQUE -- Stops the same form from being saved twice.
+);
 
 -- The last exchange rates Nibble downloaded.
-IF OBJECT_ID('ExchangeRates') IS NULL
-    CREATE TABLE ExchangeRates
-    (
-        Currency  CHAR(3) PRIMARY KEY,
-        PerEuro   DECIMAL(18, 8) NOT NULL, -- How much one euro buys.
-        FetchedAt DATETIME2 NOT NULL       -- In UTC.
-    );
-GO
+CREATE TABLE IF NOT EXISTS ExchangeRates
+(
+    Currency  TEXT PRIMARY KEY,
+    PerEuro   TEXT NOT NULL, -- How much one euro buys. Text keeps every digit exact.
+    FetchedAt TEXT NOT NULL  -- In UTC.
+);
 
 -- Nibble has no screen for adding categories, so it needs some to start with.
-IF NOT EXISTS (SELECT 1 FROM Categories)
-    INSERT INTO Categories (Name)
-    VALUES (N'Entertainment'), (N'Tools');
-GO
+INSERT INTO Categories (Name)
+SELECT 'Entertainment' WHERE NOT EXISTS (SELECT 1 FROM Categories)
+UNION ALL
+SELECT 'Tools' WHERE NOT EXISTS (SELECT 1 FROM Categories);
