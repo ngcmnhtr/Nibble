@@ -19,6 +19,9 @@ namespace Nibble
         public MainWindow()
         {
             InitializeComponent();
+            var store = new SubscriptionStore();
+            Title = $"Nibble: {store.CountSubscriptions()} subscriptions";
+            SubscriptionsGrid.ItemsSource = store.GetSubscriptions(1);
         }
     }
 }
