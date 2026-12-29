@@ -9,7 +9,7 @@ namespace Nibble;
 /// </summary>
 public partial class SignInWindow : Window
 {
-    private readonly AccountService accounts = new();
+    private readonly AccountService accounts = new(new SubscriptionStore());
     private bool isCreating;
 
     public SignInWindow()
@@ -49,7 +49,7 @@ public partial class SignInWindow : Window
         }
         catch (Exception ex) when (ex is SqliteException or IOException or UnauthorizedAccessException)
         {
-            ErrorText.Text = $"Couldn't open Nibble's data file, {SubscriptionStore.FilePath}. " +
+            ErrorText.Text = $"Couldn't open Nibble's data file, {SubscriptionStore.DefaultPath}. " +
                 "Close anything else that is using it, then try again.";
             return;
         }

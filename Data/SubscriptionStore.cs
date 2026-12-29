@@ -6,26 +6,36 @@ namespace Nibble;
 public class SubscriptionStore
 {
     // One file per Windows user. Nibble creates it the first time it is needed.
-    public static readonly string FilePath = Path.Combine(
+    public static readonly string DefaultPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Nibble", "Nibble.db");
 
-    private static readonly string ConnectionString = new SqliteConnectionStringBuilder
-    {
-        DataSource = FilePath,
-        ForeignKeys = true,
-        DefaultTimeout = 5 // Seconds to wait if something else is using the file.
-    }.ConnectionString;
-
     private static readonly Lock SetupLock = new();
-    private static bool isReady;
 
-    private static SqliteConnection Open()
+    private readonly string filePath;
+    private readonly string connectionString;
+    private bool isReady;
+
+    public SubscriptionStore() : this(DefaultPath) { }
+
+    // Tests pass their own file, so they never touch the real list.
+    public SubscriptionStore(string filePath)
+    {
+        this.filePath = filePath;
+        connectionString = new SqliteConnectionStringBuilder
+        {
+            DataSource = filePath,
+            ForeignKeys = true,
+            DefaultTimeout = 5 // Seconds to wait if something else is using the file.
+        }.ConnectionString;
+    }
+
+    private SqliteConnection Open()
     {
         lock (SetupLock)
         {
             if (!isReady)
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+                Directory.CreateDirectory(Path.GetDirectoryName(filePath)!);
                 using var setup = Connect();
                 CreateTables(setup);
                 isReady = true;
@@ -35,9 +45,9 @@ public class SubscriptionStore
         return Connect();
     }
 
-    private static SqliteConnection Connect()
+    private SqliteConnection Connect()
     {
-        var connection = new SqliteConnection(ConnectionString);
+        var connection = new SqliteConnection(connectionString);
         connection.Open();
 
         // Makes a save wait its turn, for up to 5 seconds, while something else is reading.

@@ -8,6 +8,7 @@
     <UseWPF>true</UseWPF>
     <Version>1.0.0</Version>
     <ApplicationIcon>Branding\Nibble.ico</ApplicationIcon>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Nibble.Tests\**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>

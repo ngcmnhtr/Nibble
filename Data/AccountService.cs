@@ -3,11 +3,9 @@
 /// <summary>
 /// Creates accounts and checks sign-ins. The SQL is in SubscriptionStore.
 /// </summary>
-public class AccountService
+public class AccountService(SubscriptionStore store)
 {
     public const int MinPasswordLength = 8;
-
-    private readonly SubscriptionStore store = new();
 
     // Returns the new user's ID, or null if the username is taken.
     public int? CreateAccount(string username, string password)
