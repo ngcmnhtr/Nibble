@@ -16,12 +16,63 @@ namespace Nibble
     /// </summary>
     public partial class MainWindow : Window
     {
+        private const int CurrentUserId = 1; // Step 4: use whoever signed in.
+        private readonly SubscriptionStore store = new();
+
         public MainWindow()
         {
             InitializeComponent();
-            var store = new SubscriptionStore();
-            Title = $"Nibble: {store.CountSubscriptions()} subscriptions";
-            SubscriptionsGrid.ItemsSource = store.GetSubscriptions(1);
+            LoadSubscriptions();
+        }
+
+        private void LoadSubscriptions()
+        {
+            var subscriptions = store.GetSubscriptions(CurrentUserId);
+            SubscriptionsGrid.ItemsSource = subscriptions;
+            Title = $"Nibble: {subscriptions.Count} subscriptions";
+        }
+
+        private void AddButton_Click(object sender, RoutedEventArgs e)
+        {
+            var form = new SubscriptionWindow(store.GetCategories()) { Owner = this };
+            if (form.ShowDialog() != true) return;
+
+            store.AddSubscription(form.Subscription, CurrentUserId);
+            LoadSubscriptions();
+        }
+
+        private void EditButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (GetSelected() is not Subscription selected) return;
+
+            var form = new SubscriptionWindow(store.GetCategories(), selected) { Owner = this };
+            if (form.ShowDialog() != true) return;
+
+            if (!store.UpdateSubscription(form.Subscription, CurrentUserId))
+                MessageBox.Show(this, "That subscription couldn't be changed.", "Nibble");
+            LoadSubscriptions();
+        }
+
+        private void CancelButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (GetSelected() is not Subscription selected) return;
+
+            var answer = MessageBox.Show(this,
+                $"Mark {selected.Name} as cancelled? This only updates Nibble, so cancel with the company too.",
+                "Nibble", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
+            if (answer != MessageBoxResult.Yes) return;
+
+            if (!store.CancelSubscription(selected.SubscriptionId, CurrentUserId))
+                MessageBox.Show(this, "That subscription couldn't be cancelled.", "Nibble");
+            LoadSubscriptions();
+        }
+
+        private Subscription? GetSelected()
+        {
+            if (SubscriptionsGrid.SelectedItem is Subscription selected) return selected;
+
+            MessageBox.Show(this, "Pick a subscription first.", "Nibble");
+            return null;
         }
     }
 }

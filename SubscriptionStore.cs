@@ -7,15 +7,6 @@ public class SubscriptionStore
     private const string ConnectionString =
         @"Server=VIVIAN\SQLEXPRESS;Database=Nibble;Integrated Security=true;Encrypt=true;TrustServerCertificate=true;";
 
-    public int CountSubscriptions()
-    {
-        using var connection = new SqlConnection(ConnectionString);
-        connection.Open();
-
-        using var command = new SqlCommand("SELECT COUNT(*) FROM Subscriptions;", connection);
-        return (int)command.ExecuteScalar();
-    }
-
     public List<Subscription> GetSubscriptions(int userId)
     {
         var list = new List<Subscription>();
@@ -27,7 +18,7 @@ public class SubscriptionStore
             @"SELECT SubscriptionId, UserId, CategoryId, Name, PriceCents,
                  CycleMonths, FirstChargeDate, WarnDays, CancelledOn
           FROM Subscriptions
-          WHERE UserId = @UserId;", connection);
+          WHERE UserId = @UserId AND CancelledOn IS NULL;", connection);
         command.Parameters.AddWithValue("@UserId", userId);
 
         using var reader = command.ExecuteReader();
@@ -48,5 +39,92 @@ public class SubscriptionStore
         }
 
         return list;
+    }
+
+    public bool CancelSubscription(int subscriptionId, int userId)
+    {
+        using var connection = new SqlConnection(ConnectionString);
+        connection.Open();
+
+        using var command = new SqlCommand(
+            @"UPDATE Subscriptions
+          SET CancelledOn = @CancelledOn
+          WHERE SubscriptionId = @SubscriptionId AND UserId = @UserId
+            AND CancelledOn IS NULL;", connection);
+
+        command.Parameters.AddWithValue("@CancelledOn", DateTime.Today);
+        command.Parameters.AddWithValue("@SubscriptionId", subscriptionId);
+        command.Parameters.AddWithValue("@UserId", userId);
+
+        return command.ExecuteNonQuery() == 1;
+    }
+
+    public List<Category> GetCategories()
+    {
+        var list = new List<Category>();
+
+        using var connection = new SqlConnection(ConnectionString);
+        connection.Open();
+
+        using var command = new SqlCommand(
+            "SELECT CategoryId, Name FROM Categories ORDER BY Name;", connection);
+
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            list.Add(new Category
+            {
+                CategoryId = reader.GetInt32(0),
+                Name = reader.GetString(1)
+            });
+        }
+
+        return list;
+    }
+
+    public void AddSubscription(Subscription subscription, int userId)
+    {
+        using var connection = new SqlConnection(ConnectionString);
+        connection.Open();
+
+        using var command = new SqlCommand(
+            @"INSERT INTO Subscriptions
+                 (UserId, CategoryId, Name, PriceCents, CycleMonths, FirstChargeDate, WarnDays)
+          VALUES (@UserId, @CategoryId, @Name, @PriceCents, @CycleMonths, @FirstChargeDate, @WarnDays);",
+            connection);
+        command.Parameters.AddWithValue("@UserId", userId);
+        AddFieldParameters(command, subscription);
+
+        command.ExecuteNonQuery();
+    }
+
+    // Returns false if the row is missing, cancelled or belongs to someone else.
+    public bool UpdateSubscription(Subscription subscription, int userId)
+    {
+        using var connection = new SqlConnection(ConnectionString);
+        connection.Open();
+
+        using var command = new SqlCommand(
+            @"UPDATE Subscriptions
+          SET CategoryId = @CategoryId, Name = @Name, PriceCents = @PriceCents,
+              CycleMonths = @CycleMonths, FirstChargeDate = @FirstChargeDate, WarnDays = @WarnDays
+          WHERE SubscriptionId = @SubscriptionId AND UserId = @UserId
+            AND CancelledOn IS NULL;", connection);
+        command.Parameters.AddWithValue("@SubscriptionId", subscription.SubscriptionId);
+        command.Parameters.AddWithValue("@UserId", userId);
+        AddFieldParameters(command, subscription);
+
+        return command.ExecuteNonQuery() == 1;
+    }
+
+    // The fields the add and edit form fills in.
+    private static void AddFieldParameters(SqlCommand command, Subscription subscription)
+    {
+        command.Parameters.AddWithValue("@CategoryId", subscription.CategoryId);
+        command.Parameters.AddWithValue("@Name", subscription.Name);
+        command.Parameters.AddWithValue("@PriceCents", subscription.PriceCents);
+        command.Parameters.AddWithValue("@CycleMonths", subscription.CycleMonths);
+        command.Parameters.AddWithValue("@FirstChargeDate", subscription.FirstChargeDate);
+        command.Parameters.AddWithValue("@WarnDays", subscription.WarnDays);
     }
 }
